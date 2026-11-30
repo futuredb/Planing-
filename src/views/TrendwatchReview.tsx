@@ -181,6 +181,8 @@ export function TrendwatchReview({item,onOpen,preview=false,refreshKey=''}:{item
         {job.failure.regionalIssues?.map(issue=>regionalIssues[issue]?<span key={issue}><br/>Причина: {regionalIssues[issue]}</span>:null)}
         {job.failure.repairAttempts?<><br/>Попыток исправления ответа: {job.failure.repairAttempts}</>:null}
         {job.failure.outputTokens!==undefined?<><br/>Выходных токенов: {job.failure.outputTokens}</>:null}
+        {job.failure.stageTokenLimit!==undefined?<><br/>Лимит этапа: {job.failure.stageTokenLimit}</>:null}
+        {job.failure.requestTokenLimit!==undefined?<><br/>Лимит одного ответа модели: {job.failure.requestTokenLimit}</>:null}
         {job.failure.answerFormat?<><br/>Формат итога: {job.failure.answerFormat==='function_call'?'Структурированный результат':'Текст JSON'}</>:null}
         {job.failure.parseIssue?<><br/>Разбор: {parseIssues[job.failure.parseIssue]??'Неизвестная причина'}</>:null}
         {job.failure.reasoningTokens!==undefined?<><br/>Токенов рассуждения: {job.failure.reasoningTokens}</>:null}

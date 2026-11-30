@@ -83,9 +83,9 @@ test('research reserves evaluation budget; absent usage spends the allowance con
   const result=await x.result
   assert.equal(result.type,'review')
   const [,route,search,final]=x.requests.map(r=>r.body)
-  const routed=missing?route.max_output_tokens:10,researched=missing?search.max_output_tokens:10
+  const routed=missing?route.max_output_tokens:10,researched=missing?search.max_output_tokens*(search.stop_server_tools_when[0].step_count+1):10
   const reserve=Math.min(4096,Math.ceil((budget-routed)*2/3))
-  assert.equal(search.max_output_tokens+reserve,budget-routed)
+  assert.equal(search.max_output_tokens,Math.floor((budget-routed-reserve)/(search.stop_server_tools_when[0].step_count+1)))
   const remaining=budget-routed-researched
   const correction=remaining>=3072?Math.min(2048,Math.floor(remaining/3)):0
   assert.equal(routed+researched+final.max_output_tokens+correction,budget)
@@ -93,6 +93,47 @@ test('research reserves evaluation budget; absent usage spends the allowance con
   assert.equal(result.usage.output_tokens,missing?undefined:30)
   assert.equal(result.usage.server_tool_use_details.web_search_requests,1)
  }
+})
+test('search loop accounts for every model turn and preserves the answer reserve',async t=>{
+ for(const budget of [512,4096,8192]){
+  let researchCost=0
+  const answer={...review,searchOutcome:'insufficient',recommendation:{...review.recommendation,assessmentKind:'approach_research'}}
+  const x=fixture(t,{config:{...env,FUNBAN_OPENROUTER_MAX_TOKENS:String(budget)},fetcher:async(url,{body})=>{
+   if(url.endsWith('/key'))return Response.json({data:{limit:5,limit_remaining:5}})
+   const request=JSON.parse(body),route=request.text?.format?.name==='funban_route',search=request.tools.length>0
+   const data=response(route?{assessmentKind:'approach_research'}:search?'Короткие заметки':answer,[],search?1:0)
+   // The server-tool loop includes a final model turn after its stop condition.
+   if(search)researchCost=request.max_output_tokens*(request.stop_server_tools_when[0].step_count+1)
+   data.usage.output_tokens=search?researchCost:10
+   return Response.json(data)
+  }})
+  const result=await x.result
+  assert.equal(result.type,'review',JSON.stringify(result))
+  const [,route,search,final]=x.requests.map(r=>r.body)
+  const reserve=Math.min(4096,Math.ceil((budget-10)*2/3))
+  assert.ok(researchCost>search.max_output_tokens)
+  assert.ok(researchCost+10+reserve<=budget)
+  assert.ok(final.max_output_tokens+researchCost+10<=budget)
+  assert.ok(route.max_output_tokens<=budget/4)
+  assert.equal(result.usage.output_tokens,researchCost+20)
+ }
+})
+test('aggregate search overrun stops evaluation and reports only safe budget numbers',async t=>{
+ const x=fixture(t,{fetcher:async(url,{body})=>{
+  if(url.endsWith('/key'))return Response.json({data:{limit:5,limit_remaining:5}})
+  const request=JSON.parse(body)
+  if(request.text?.format?.name==='funban_route')return Response.json(response({assessmentKind:'approach_research'}))
+  const data=response('Материалы',[],1)
+  data.usage.output_tokens=request.max_output_tokens*(request.stop_server_tools_when[0].step_count+1)+1
+  return Response.json(data)
+ }})
+ const result=await x.result,search=x.requests[2].body
+ assert.equal(result.type,'error');assert.equal(result.code,'OPENROUTER_TOKEN_LIMIT')
+ assert.equal(x.requests.length,3) // Never spend the reserved final budget after an overrun.
+ assert.equal(result.diagnostics.requestTokenLimit,search.max_output_tokens)
+ assert.equal(result.diagnostics.stageTokenLimit,search.max_output_tokens*3)
+ assert.equal(result.diagnostics.outputTokens,result.diagnostics.stageTokenLimit+1)
+ assert.deepEqual(safeOpenRouterDiagnostics({stageTokenLimit:-1,requestTokenLimit:'secret',outputTokens:Infinity}),{})
 })
 test('invalid or unfinished research stops before evaluation without a retry',async t=>{
  const notes=response('Материалы',[],1)

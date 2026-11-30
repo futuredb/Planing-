@@ -30,7 +30,7 @@ async function prepare(page:Page,title='Пилот AI-исследователя
   return panel
 }
 
-test('короткая карточка: один балл, похожая выполненная задача, подтверждение и редактирование',async({page},info)=>{
+test('короткая карточка: один балл без сравнения задач, подтверждение и редактирование',async({page},info)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
  const card=await prepare(page)
  const before=await(await page.request.get('/api/state')).json(),item=before.items.find((i:{title:string})=>i.title==='Пилот AI-исследователя')
@@ -39,12 +39,7 @@ test('короткая карточка: один балл, похожая вы�
  await expect(card.locator('input[type=number]')).toHaveCount(1)
  await expect(card.getByLabel('Оценка приоритета')).toHaveValue('7')
  await expect(card.getByText('Рекомендую',{exact:true})).toBeVisible()
- await expect(card.getByText(/Выполнено · Похожая задача/)).toBeVisible()
- await card.getByRole('button',{name:'AI-исследователь: прошлый пилот',exact:true}).click()
- await expect(page.getByRole('dialog')).toBeVisible()
- await page.keyboard.press('Escape')
- await expect(page.getByRole('dialog')).toHaveCount(0)
- await page.locator('.inbox-list > li').filter({has:page.getByRole('button',{name:'Пилот AI-исследователя',exact:true})}).locator('.ai-score-button').click()
+ await expect(card.getByRole('button',{name:'AI-исследователь: прошлый пилот',exact:true})).toHaveCount(0)
  const after=await(await page.request.get('/api/state')).json()
  expect(after.items.find((i:{id:string})=>i.id===item.id)).toEqual(item)
  const score=card.getByLabel('Оценка приоритета'),confirm=card.getByRole('button',{name:'Подтвердить'})
@@ -89,10 +84,12 @@ test('предварительная рекомендация явно отме�
   if(body.job?.status==='ready')body.job.researchUnavailable=true
   await route.fulfill({response,json:body})
  })
- const panel=await prepare(page)
+ const panel=await prepare(page,'Пилот AI-исследователя','codex',false,true)
  await panel.getByRole('button',{name:'Получить ИИ-рекомендацию'}).click()
- await expect(panel.getByText('Предварительная оценка по задаче и комментариям. Поиск не дал пригодных материалов; рыночные основания не проверены.',{exact:true})).toBeVisible({timeout:15000})
- await expect(panel.getByLabel('Оценка приоритета')).toHaveValue('7')
+ await expect(panel.getByLabel('Оценка приоритета')).toHaveValue('7',{timeout:15000})
+ await expect(panel.getByRole('note')).toHaveCount(0)
+ await panel.getByRole('button',{name:'О достоверности рекомендации'}).click()
+ await expect(panel.getByRole('note')).toContainText('Оценка по описанию и комментариям; рыночные данные не подтверждены.')
  await expect(panel.getByRole('button',{name:'Подтвердить',exact:true})).toBeEnabled()
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBe(0)
  await panel.screenshot({path:`output/playwright/ai-preliminary-${info.project.name}.png`})
@@ -114,18 +111,21 @@ for(const title of ['Сбой Codex','Долгий Codex'])test(`коротка�
  await expect(page.getByRole('dialog',{name:'Рекомендация ИИ',exact:true}).getByRole('button',{name:'Получить ИИ-рекомендацию'})).toBeEnabled()
 })
 
-test('изменённый контекст доски отклоняет подтверждение на сервере',async({page})=>{
+test('изменённое описание задачи отклоняет подтверждение на сервере',async({page})=>{
  const card=await prepare(page)
  await card.getByRole('button',{name:'Получить ИИ-рекомендацию'}).click()
  await expect(card.getByLabel('Оценка приоритета')).toHaveValue('7',{timeout:15000})
  const board=await(await page.request.get('/api/state')).json(),item=board.items.find((i:{title:string})=>i.title==='Пилот AI-исследователя')
  const {job}=await(await page.request.get(`/api/items/${item.id}/trendwatch`)).json()
  // Change via the ordinary UI so stale board handling is exercised too.
- await card.getByRole('button',{name:'AI-исследователь: прошлый пилот',exact:true}).click()
+ await card.getByRole('button',{name:'Закрыть рекомендацию'}).click()
+ await page.getByRole('button',{name:'Пилот AI-исследователя',exact:true}).click()
  await page.getByLabel('Описание').fill('Изменился результат прежней проверки.')
+ await expect.poll(async()=>{const state=await(await page.request.get('/api/state')).json();return state.items.find((i:{id:string})=>i.id===item.id)?.body}).toBe('Изменился результат прежней проверки.')
  await page.keyboard.press('Escape')
  await page.locator('.inbox-list > li').filter({has:page.getByRole('button',{name:'Пилот AI-исследователя',exact:true})}).locator('.ai-score-button').click()
- await expect(card.getByText('Задача или контекст доски изменились. Повторите анализ.')).toBeVisible()
+ await card.getByRole('button',{name:'О достоверности рекомендации'}).click()
+ await expect(card.getByRole('note')).toContainText('Описание или комментарии задачи изменились. Перед подтверждением нужен новый анализ.')
  await expect(card.getByRole('button',{name:'Подтвердить'})).toBeDisabled()
  const response=await page.request.post(`/api/items/${item.id}/trendwatch/confirm`,{data:{jobId:job.id,requestId:crypto.randomUUID(),score:7}})
  expect(response.status()).toBe(409)

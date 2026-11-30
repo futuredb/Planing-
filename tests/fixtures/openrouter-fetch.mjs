@@ -31,8 +31,8 @@ globalThis.fetch = async (url, options = {}) => {
     summary: 'Синтетическая проверка: 2 часа в неделю, около 8 часов за четыре недели.',
     rationale: 'Подтверждённая повторная экономия времени.', limitations: 'Стоимость внедрения неизвестна.',
     evidenceStrength: 'limited', decisionValue: 'Освободить время команды.',
-    comparison: { status: 'insufficient', itemIds: [], reason: 'Нет сравнимых оценок.' },
-    regionalApplicability: { status: 'unknown', summary: 'Внутренняя задача.', sourceUrls: [] }, relatedTasks: [],
+    ...('comparison' in result.recommendation?{comparison: { status: 'insufficient', itemIds: [], reason: 'Нет сравнимых оценок.' }}:{}),
+    regionalApplicability: { status: 'unknown', summary: 'Внутренняя задача.', sourceUrls: [] }, ...('relatedTasks' in result.recommendation?{relatedTasks: []}:{}),
   })
   result.searchOutcome = 'not_needed'; result.sources = []
   if(process.env.FUNBAN_TEST_OPENROUTER_FAILURE==='unfinished-search'){result.recommendation.assessmentKind='approach_research';result.searchOutcome='insufficient'}

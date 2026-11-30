@@ -57,18 +57,24 @@ const regionalReviewSchema=conceptSchema(quickReviewSchema,quickWebReviewSchema.
 const regionalWebSchema=conceptSchema(quickReviewSchema,quickWebReviewSchema.shape.sources.element,true,true)
 const adaptiveSchema=(web,buckets=false)=>{const base=web?regionalWebSchema:regionalReviewSchema;return base.extend({recommendation:base.shape.recommendation.extend({assessmentKind:z.enum(['bug','internal_improvement','market_idea','approach_research']),...(buckets?{matrixBucket:z.enum(['take-next','need-finish','research-next','automate','need-clarify']).nullable()}: {})}).strict()}).strict()}
 const decisionSchema=(web,consistent=false)=>{const base=adaptiveSchema(web,true);return base.extend({recommendation:base.shape.recommendation.extend({decisionValue:z.string().trim().min(1).max(260),comparison:z.object({status:z.enum(consistent?['advantage','equal','behind','insufficient']:['advantage','equal','insufficient']),itemIds:z.array(z.string().min(1).max(200)).max(3),reason:z.string().trim().min(1).max(300)}).strict()}).strict()}).strict()}
-const baseQuickSchema=job=>job.priorityPolicy==='concept-mvp-v1'&&['adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy)?decisionSchema(job.webSearch,job.evidencePolicy==='adaptive-signals-v4'):job.priorityPolicy==='concept-mvp-v1'&&['adaptive-signals-v1','adaptive-signals-v2','adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy)?adaptiveSchema(job.webSearch,job.evidencePolicy==='adaptive-signals-v2'):job.priorityPolicy==='concept-mvp-v1'&&['regional-signals-v1','regional-signals-v2','regional-signals-v3','regional-signals-v4'].includes(job.evidencePolicy)?(job.webSearch?regionalWebSchema:regionalReviewSchema):job.priorityPolicy==='concept-mvp-v1'?(job.webSearch?conceptWebSchema:conceptReviewSchema):job.evidencePolicy==='idea-relevance-v1'&&job.webSearch?ideaWebReviewSchema:job.priorityPolicy==='criteria-v2'?(job.webSearch?groundedWebReviewSchema:groundedReviewSchema):job.priorityPolicy==='criteria-v1'?(job.webSearch?criteriaWebReviewSchema:criteriaReviewSchema):(job.webSearch?quickWebReviewSchema:quickReviewSchema)
+const legacyBaseQuickSchema=job=>job.priorityPolicy==='concept-mvp-v1'&&['adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy)?decisionSchema(job.webSearch,job.evidencePolicy==='adaptive-signals-v4'):job.priorityPolicy==='concept-mvp-v1'&&['adaptive-signals-v1','adaptive-signals-v2','adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy)?adaptiveSchema(job.webSearch,job.evidencePolicy==='adaptive-signals-v2'):job.priorityPolicy==='concept-mvp-v1'&&['regional-signals-v1','regional-signals-v2','regional-signals-v3','regional-signals-v4'].includes(job.evidencePolicy)?(job.webSearch?regionalWebSchema:regionalReviewSchema):job.priorityPolicy==='concept-mvp-v1'?(job.webSearch?conceptWebSchema:conceptReviewSchema):job.evidencePolicy==='idea-relevance-v1'&&job.webSearch?ideaWebReviewSchema:job.priorityPolicy==='criteria-v2'?(job.webSearch?groundedWebReviewSchema:groundedReviewSchema):job.priorityPolicy==='criteria-v1'?(job.webSearch?criteriaWebReviewSchema:criteriaReviewSchema):(job.webSearch?quickWebReviewSchema:quickReviewSchema)
 // Constrain generation, not just post-validation: an arbitrary string lets the
 // model invent a plausible UUID. Keep semantic validation for stored responses.
+const baseQuickSchema=job=>{
+  const base=legacyBaseQuickSchema(job)
+  return job.comparisonDisabled ? base.extend({recommendation:base.shape.recommendation.omit({comparison:true,relatedTasks:true})}) : base
+}
+
 export function quickSchema(job) {
   const base=baseQuickSchema(job)
+  if(job.comparisonDisabled)return base
   const ids=[...new Set((job.boardContext?.items??[]).map(item=>item.id))]
   const related=base.shape.recommendation.shape.relatedTasks
   const constrained=ids.length
     ?z.array(related.element.extend({itemId:z.enum(ids)})).max(3)
     :related.max(0)
   const extra={relatedTasks:constrained}
-  if(['adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy)){
+  if(!job.comparisonDisabled&&['adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy)){
     const peers=(job.comparisonContext?.items??[]).map(i=>i.itemId)
     const comparison=base.shape.recommendation.shape.comparison
     extra.comparison=comparison.extend({itemIds:peers.length?z.array(z.enum(peers)).max(3):z.array(z.string()).max(0)})
@@ -186,7 +192,7 @@ export function comparisonContext(state,item,board,jobs,now=Date.now()){
 export function comparisonInputsMatch(context,state){
   return !context||context.items.every(entry=>{const item=state.items.find(i=>i.id===entry.itemId);return item&&fingerprint({title:item.title,body:item.body,lane:item.lane})===entry.taskFingerprint&&taskComments(state,item).fingerprint===entry.commentFingerprint})
 }
-export const quickHash=(job,sources)=>fingerprint({snapshot:job.snapshot,context:job.context,boardContext:job.boardContext,sources,...(job.comparisonContext?{comparisonContext:job.comparisonContext}:{}),...(job.commentContext?{commentContext:job.commentContext}:{}),...(job.teamContext?{teamContext:job.teamContext}:{}),...(job.webSearch?{webSearch:webLimits}:{}),...(job.priorityPolicy?{priorityPolicy:job.priorityPolicy}:{}),...(job.evidencePolicy?{evidencePolicy:job.evidencePolicy}:{})})
+export const quickHash=(job,sources)=>fingerprint({...(job.comparisonDisabled?{comparisonDisabled:true}:{}),snapshot:job.snapshot,context:job.context,boardContext:job.boardContext,sources,...(job.comparisonContext?{comparisonContext:job.comparisonContext}:{}),...(job.commentContext?{commentContext:job.commentContext}:{}),...(job.teamContext?{teamContext:job.teamContext}:{}),...(job.webSearch?{webSearch:webLimits}:{}),...(job.priorityPolicy?{priorityPolicy:job.priorityPolicy}:{}),...(job.evidencePolicy?{evidencePolicy:job.evidencePolicy}:{})})
 export function quickPacket(job,sources) {
   if(job.priorityPolicy==='concept-mvp-v1')return conceptPacket(job,sources,webLimits)
   if(isCriteria(job))return criteriaPacket(job,sources)
@@ -225,7 +231,7 @@ export function validateQuickReview(raw,job,sources,web=null) {
         throw new Error('INTERNAL_SEARCH_FORBIDDEN')
       }
     }
-    if(['adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy)){
+    if(!job.comparisonDisabled&&['adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy)){
       const comparison=input.recommendation.comparison,ids=new Set((job.comparisonContext?.items??[]).map(i=>i.itemId))
       if(comparison.itemIds.some(id=>!ids.has(id))||new Set(comparison.itemIds).size!==comparison.itemIds.length||comparison.status!=='insufficient'&&!comparison.itemIds.length)throw new Error('INVALID_PRIORITY_COMPARISON')
       if(job.evidencePolicy==='adaptive-signals-v4'&&comparison.status!=='insufficient')for(const id of comparison.itemIds){
@@ -265,8 +271,8 @@ export function validateQuickReview(raw,job,sources,web=null) {
     if(job.priorityPolicy==='criteria-v2')input.recommendation.preliminary=scores.some(s=>s.value===null)
   }
   if(input.jobId!==job.id||input.packetHash!==job.packetHash||quickHash(job,sources)!==job.packetHash)throw new Error('PACKET_MISMATCH')
-  const ids=new Set(job.boardContext.items.map(item=>item.id)),seen=new Set()
-  for(const related of input.recommendation.relatedTasks){
+  const ids=new Set((job.boardContext?.items??[]).map(item=>item.id)),seen=new Set()
+  for(const related of input.recommendation.relatedTasks??[]){
     if(!ids.has(related.itemId)||seen.has(related.itemId))throw new Error('UNKNOWN_RELATED_TASK')
     seen.add(related.itemId)
   }
@@ -303,5 +309,5 @@ export function validateQuickReview(raw,job,sources,web=null) {
   return {recommendation:input.recommendation,evidence:[]}
 }
 export function quickReport(job) {
-  return `# Короткая ИИ-рекомендация\n\n${job.recommendation.summary}\n\nПредложение: ${job.recommendation.score??'—'}/10.${job.recommendation.preliminary?' Предварительно: неизвестные критерии не учтены.':''} Оценку подтверждает человек.\n\nКонтекст: ${job.boardContext.items.length} из ${job.boardContext.total} задач. Архив не означает выполнение. ${job.researchUnavailable?'Предварительная оценка: поиск не дал пригодных материалов, рыночные основания не проверены.':job.webSearch&&job.searchOutcome!=='not_needed'?'Лёгкий веб-поиск.':'Без нового поиска.'}\n${(job.evidence??[]).map((s,i)=>`\n[${i+1}] ${s.title} — ${s.url}\n${s.observation}\nДата публикации: ${s.publishedAt??'не указана'}. Проверено: ${s.retrievedAt}\n`).join('')}`
+  return `# Короткая ИИ-рекомендация\n\n${job.recommendation.summary}\n\nПредложение: ${job.recommendation.score??'—'}/10.${job.recommendation.preliminary?' Предварительно: неизвестные критерии не учтены.':''} Оценку подтверждает человек.\n\nКонтекст: ${(job.boardContext?.items.length??0)} из ${(job.boardContext?.total??0)} задач. Архив не означает выполнение. ${job.researchUnavailable?'Предварительная оценка: поиск не дал пригодных материалов, рыночные основания не проверены.':job.webSearch&&job.searchOutcome!=='not_needed'?'Лёгкий веб-поиск.':'Без нового поиска.'}\n${(job.evidence??[]).map((s,i)=>`\n[${i+1}] ${s.title} — ${s.url}\n${s.observation}\nДата публикации: ${s.publishedAt??'не указана'}. Проверено: ${s.retrievedAt}\n`).join('')}`
 }

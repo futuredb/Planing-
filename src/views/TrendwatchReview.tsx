@@ -18,7 +18,6 @@ const parseIssues:Record<string,string>={no_final_message:'Нет итогово
 const schemaIssues:Record<string,string>={invalid_type:'Неверный тип или отсутствует обязательное поле',too_big:'Превышен допустимый размер или значение',too_small:'Недостаточный размер или значение',invalid_format:'Неверный формат',invalid_value:'Значение не входит в допустимый список',unrecognized_keys:'Лишние поля',invalid_union:'Не соответствует допустимым вариантам',custom:'Не пройдена проверка поля'}
 const verdicts={recommend:'Рекомендую',clarify:'Стоит уточнить',defer:'Пока отложить'}
 const plainSummary=(text:string)=>text.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,'$1').replace(/\s*\[\d+(?:[,–-]\s*\d+)*\]/g,'').replace(/https?:\/\/\S+/g,'').trim()
-const lanes={inbox:'На разбор',backlog:'В бэклоге',todo:'В спринте',doing:'В работе',done:'Выполнено',archive:'В архиве'}
 
 export function TrendwatchReview({item,onOpen,preview=false,refreshKey=''}:{item:Item;onOpen:(id:string)=>void;preview?:boolean;refreshKey?:string}) {
   const {state,syncStatus}=useStore()
@@ -128,10 +127,11 @@ export function TrendwatchReview({item,onOpen,preview=false,refreshKey=''}:{item
   const coverage=preliminary&&quick?.scores&&typeof badgeValue==='number'?`${knownCount}/${job?.snapshot.criteria.length}`:null
   const badgeLabel=running?'ИИ готовит оценку':stale||reviewDue?`Оценка ИИ устарела: ${badgeScore??'—'} из 10`:badgeScore!==null?`${preliminary?'Частичный балл ИИ':preview?'Предложение ИИ':'Оценка ИИ'}: ${badgeScore} из 10${coverage?`, учтено критериев: ${coverage}`:''}`:'Оценка ИИ ещё не получена'
 
-  const relatedTasks=quick?.relatedTasks.length?<ul className="research-related">{quick.relatedTasks.map(related=>{
-        const other=state.items.find(i=>i.id===related.itemId)
-        return other?<li key={other.id}><button type="button" className="text-button" onClick={()=>openTask(other.id)}>{other.title}</button><span className="research-muted">{lanes[other.lane]} · {related.reason}</span></li>:null
-      })}</ul>:null
+  const [showNotes,setShowNotes]=useState(false)
+  const notes=[
+    job?.researchUnavailable?'Оценка по описанию и комментариям; рыночные данные не подтверждены.':quick?.evidenceStrength==='limited'?'Данных для проверки пользы пока мало.':null,
+    stale?'Описание или комментарии задачи изменились. Перед подтверждением нужен новый анализ.':null,
+  ].filter(Boolean)
   const summary=plainSummary(recommendation?.summary??'')
 
   return <>
@@ -150,13 +150,14 @@ export function TrendwatchReview({item,onOpen,preview=false,refreshKey=''}:{item
       const rect=event.currentTarget.getBoundingClientRect()
       if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)event.currentTarget.close()
     }}>
-    <div className="ai-review-heading"><div><span className="eyebrow">{conceptBased?internalAssessment?'Приоритет · ближайший месяц':'Приоритет MVP · ближайший месяц':criteriaBased?'Приоритет · ближайший месяц':'Рекомендация'}</span><h2 id={`${uid}-heading`}>Рекомендация ИИ</h2></div><button type="button" className="icon-button" aria-label="Закрыть рекомендацию" onClick={()=>dialogRef.current?.close()}><Icon name="close"/></button></div>
+    <div className="ai-review-heading"><div><span className="eyebrow">{conceptBased?internalAssessment?'Приоритет · ближайший месяц':'Приоритет MVP · ближайший месяц':criteriaBased?'Приоритет · ближайший месяц':'Рекомендация'}</span><h2><span id={`${uid}-heading`}>Рекомендация ИИ</span>{notes.length?<button type="button" className="research-note-toggle" aria-label="О достоверности рекомендации" aria-expanded={showNotes} aria-controls={`${uid}-notes`} onClick={()=>setShowNotes(!showNotes)}>*</button>:null}</h2></div><button type="button" className="icon-button" aria-label="Закрыть рекомендацию" onClick={()=>dialogRef.current?.close()}><Icon name="close"/></button></div>
+    {notes.length&&showNotes?<p id={`${uid}-notes`} className="research-muted" role="note">{notes.join(" ")}</p>:null}
     <p className="ai-review-task">{item.title}</p>
     {error?<p className="research-error" role="alert">{error}</p>:null}
     {!connection&&!error?<p className="research-muted" role="status">{syncStatus==='saved'?'Загружаем рекомендацию…':'Сохраняем задачу…'}</p>:null}
     {connection&&(!connection.available||connection.offline)?<p className="research-muted">{connection.configurationMessage}</p>:null}
     {connection?.available&&unsupportedMode?<p className="research-muted">Оценка бэклога недоступна в текущем режиме сервера.</p>:null}
-    {running?<div className="research-quick-actions" role="status"><span>{job?.status==='waiting'?'Ожидает завершения предыдущего разбора…':job?.webSearch?'Оцениваем задачу; при необходимости проверяем рынок…':'Сравниваем с задачами и готовим короткий вывод…'}</span><button type="button" className="text-button" disabled={busy} onClick={()=>void action(async()=>{setJob(await researchRequest<ResearchJob>(item.id,'',{method:'DELETE',headers,body:JSON.stringify({jobId:job!.id})}))})}>Отменить</button></div>:null}
+    {running?<div className="research-quick-actions" role="status"><span>{job?.status==='waiting'?'Ожидает завершения предыдущего разбора…':job?.webSearch?'Оцениваем задачу; при необходимости проверяем рынок…':'Оцениваем задачу и готовим короткий вывод…'}</span><button type="button" className="text-button" disabled={busy} onClick={()=>void action(async()=>{setJob(await researchRequest<ResearchJob>(item.id,'',{method:'DELETE',headers,body:JSON.stringify({jobId:job!.id})}))})}>Отменить</button></div>:null}
     {job&&!running&&job.status!=='ready'?<p className="research-muted" role="status">{job.message||'Рекомендация не готова. Можно повторить запуск или оценить вручную.'}</p>:null}
     {job?.status==='failed'&&job.failure?<details className="research-muted">
       <summary>Детали ошибки</summary>
@@ -200,8 +201,6 @@ export function TrendwatchReview({item,onOpen,preview=false,refreshKey=''}:{item
     {reviewDue?<p className="research-notice" role="status">Пора пересмотреть: оценке больше 30 дней. Сохранённый балл не изменён.</p>:null}
     {recommendation?<>
       <p className="research-quick-summary">{summary.length>500?summary.slice(0,497)+'…':summary}</p>
-      {job?.researchUnavailable?<p className="research-notice" role="status">Предварительная оценка по задаче и комментариям. Поиск не дал пригодных материалов; рыночные основания не проверены.</p>:null}
-      {quick?.decisionValue&&quick.evidenceStrength?<p className="research-muted">Основания: {quick.evidenceStrength==='strong'?'сильные':quick.evidenceStrength==='moderate'?'умеренные':'ограниченные'}. Это надёжность подтверждений, а не балл приоритета.</p>:null}
       {quick?.preliminary?<p className="research-muted research-preliminary">{quick.score===null?'Недостаточно оснований для балла':`Частичная оценка · ${knownCount} из ${job?.snapshot.criteria.length} критериев`}{unknownEffort?' · Напряг не учтён':''}</p>:null}
       {criteriaBased&&quick?.scores?<details className="research-criteria"><summary>Как рассчитано · {quick.score??'—'}/10</summary><dl>{job.snapshot.criteria.map(c=>{
         const entry=quick.scores?.find(s=>s.criterionId===c.id)
@@ -211,8 +210,8 @@ export function TrendwatchReview({item,onOpen,preview=false,refreshKey=''}:{item
         <summary>{conceptBased?'Почему такая оценка':`Источники · ${job.evidence.length}`}</summary>
         <div className="research-explanation">
           {conceptBased?<>
-            <section>{quick?.decisionValue?<><h3>Что даст результат</h3><p>{quick.decisionValue}</p></>:null}<h3>Почему {quick?.score} из 10</h3><p>{quick?.rationale}</p>{quick?.comparison&&job.comparisonCurrent===false?<p className="research-muted">Оценка сравниваемой задачи изменилась. Повторите анализ, чтобы обновить объяснение очередности.</p>:quick?.comparison?<><h3>{quick.comparison.status==='advantage'?'Почему раньше':quick.comparison.status==='equal'?'Равный приоритет':quick.comparison.status==='behind'?'Почему позже':'Очередность не установлена'}</h3><p>{quick.comparison.reason}</p></>:null}</section>
-            {!internalAssessment?<section className="research-regional"><h3>Применимость к РФ</h3>
+            <section>{quick?.decisionValue?<><h3>Что даст результат</h3><p>{quick.decisionValue}</p></>:null}<h3>Почему {quick?.score} из 10</h3><p>{quick?.rationale}</p></section>
+            {!internalAssessment&&!job.researchUnavailable&&quick?.regionalApplicability&&quick.regionalApplicability.status!=='unknown'&&quick.regionalApplicability.sourceUrls.length>0?<section className="research-regional"><h3>Применимость к РФ</h3>
               <p>{quick?.regionalApplicability?.summary??'В этой рекомендации применимость к РФ отдельно не проверялась. Повторите анализ для региональной проверки.'}</p>
               {quick?.regionalApplicability?<p className="research-muted">{quick.regionalApplicability.status==='supported'?'Есть местные основания':quick.regionalApplicability.status==='conditional'?'Перенос опыта — гипотеза':'Недостаточно местных оснований'}</p>:null}
             </section>:null}
@@ -225,8 +224,6 @@ export function TrendwatchReview({item,onOpen,preview=false,refreshKey=''}:{item
           </li>)}</ol></section>:null}
         </div>
       </details>:null}
-      {!conceptBased?relatedTasks:null}
-      {stale?<p className="research-error" role="status">Задача или контекст доски изменились. Повторите анализ.</p>:null}
       <div className="research-quick-actions research-decision">
         <div className="research-score-control"><div className="research-score-entry"><strong>{quick?.score===null?'Ваша оценка':conceptBased?(confirmed||score!==String(quick?.score)?'Ваша оценка':'Балл ИИ'):quick?.preliminary?(confirmed||score!==String(quick.score)?'Ваша оценка':'Балл ИИ'):quick?(quick.verdict==='clarify'&&(job?.priorityPolicy==='business-v2'||job?.priorityPolicy==='business-v3'||criteriaBased)?'Проверить гипотезу':verdicts[quick.verdict]):'Оцените задачу'}</strong>
         <label className="research-quick-score" htmlFor={`${uid}-score`}><span className="sr-only">Оценка приоритета</span><input id={`${uid}-score`} type="number" min={0} max={10} step="any" value={score} placeholder="—" aria-invalid={!complete} aria-describedby={`${uid}-score-hint`} disabled={busy||running} onChange={e=>{setScore(e.target.value);confirmId.current=null}}/><span>/ 10</span></label>

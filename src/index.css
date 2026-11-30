@@ -3621,3 +3621,6 @@ button.linked-row {
 .backlog-more-popover > button { width: 100%; padding: 10px 12px; border-radius: 7px; background: transparent; color: var(--ink); font-size: 13px; text-align: left; white-space: normal; }
 .backlog-more-popover > button:hover:not(:disabled) { background: var(--surface-subtle); }
 @media (max-width: 600px) { .backlog-ai-toolbar label { width: auto; flex: 1 1 220px; min-width: 0; } .backlog-ai-toolbar select { min-width: 0; width: 100%; } }
+
+.research-note-toggle { border: 0; background: transparent; color: var(--accent, #2860ff); font: inherit; font-size: .65em; vertical-align: super; padding: 0 .3em; cursor: pointer; }
+.research-note-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }

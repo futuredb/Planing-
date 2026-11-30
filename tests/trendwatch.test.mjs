@@ -212,7 +212,7 @@ test('единый балл: валидация, ручное изменение
  await assert.rejects(x.service.confirm('task',{...input,requestId:randomUUID(),score:5},actor),{statusCode:409})
 })
 
-test('контекст доски: выполненное и архив различаются; изменение блокирует старый ответ',async t=>{
+test('legacy board context remains readable; peer changes do not invalidate the answer',async t=>{
  const x=await setup(t,{mode:'codex'})
  await x.repository.mutate({action:'seed'},state=>{
   state.sprints=[{id:'2026-11-09',weekStart:'2026-11-09',goal:'',goalClosed:false,closed:false}]
@@ -226,8 +226,7 @@ test('контекст доски: выполненное и архив разл
  x.children[0].emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation}})
  assert.equal((await x.service.get('task')).job.status,'ready');x.children[0].kill()
  await x.repository.mutate({action:'edit'},state=>{state.items.find(i=>i.id==='done').body+=' Новый результат.';return {state,result:{},touchedIds:['done']}})
- assert.equal((await x.service.get('task')).job.stale,true)
- await assert.rejects(x.service.confirm('task',{jobId:job.id,requestId:randomUUID(),score:5},actor),{statusCode:409})
+ assert.equal((await x.service.get('task')).job.stale,false)
  assert.equal((await x.repository.read()).items[0].lane,'inbox')
 })
 
@@ -413,8 +412,8 @@ test('concept MVP persists profile, requires human confirmation, preserves old c
  const x=await setup(t,{mode:'codex',conceptReview:true})
  await x.repository.mutate({action:'seed'},state=>{state.items[0].scores={impact:1,effort:7};state.items.push({...state.items[0],id:'other',title:'Соседняя идея'});return{state,touchedIds:['task','other'],result:{}}})
  const job=await x.start(),before=await x.repository.read()
- assert.equal(job.priorityPolicy,'concept-mvp-v1');assert.equal(job.teamContext.version,'fintech-concepts-1');assert.equal(job.boardContext.items[0].id,'other')
- x.children[0].emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation:{summary:'Синтетический вывод.',verdict:'clarify',score:6,assessmentKind:'market_idea',matrixBucket:'research-next',decisionValue:'Решить, применять ли подход.',comparison:{status:'insufficient',itemIds:[],reason:'Пока нет материалов для сравнения.'},rationale:'Польза MVP команде.',limitations:'Нет внешних оснований.',evidenceStrength:'limited',regionalApplicability:{status:'unknown',summary:'Нет местных данных.',sourceUrls:[]},relatedTasks:[]}}})
+ assert.equal(job.priorityPolicy,'concept-mvp-v1');assert.equal(job.teamContext.version,'fintech-concepts-1');assert.equal(job.boardContext,undefined);assert.equal(job.comparisonDisabled,true)
+ x.children[0].emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation:{summary:'Синтетический вывод.',verdict:'clarify',score:6,assessmentKind:'market_idea',matrixBucket:'research-next',decisionValue:'Решить, применять ли подход.',rationale:'Польза MVP команде.',limitations:'Нет внешних оснований.',evidenceStrength:'limited',regionalApplicability:{status:'unknown',summary:'Нет местных данных.',sourceUrls:[]}}}})
  assert.equal((await x.service.get('task')).job.status,'ready')
  assert.deepEqual(await x.repository.read(),before)
  x.children[0].kill()
@@ -423,6 +422,8 @@ test('concept MVP persists profile, requires human confirmation, preserves old c
  assert.equal(item.priorityScore,8);assert.equal(item.trendwatchDecision.score,8);assert.deepEqual(item.scores,{impact:1,effort:7});assert.equal(item.lane,'backlog')
  assert.equal((await x.service.get('task')).job.stale,false)
  await x.repository.mutate({action:'edit'},state=>{state.items[1].body='Изменён контекст соседней идеи';return{state,touchedIds:['other'],result:{}}})
+ assert.equal((await x.service.get('task')).job.stale,false)
+ await x.repository.mutate({action:'edit-own'},state=>{state.items[0].body+=' Изменено';return{state,result:{}}})
  assert.equal((await x.service.get('task')).job.stale,true)
  await assert.rejects(x.service.confirm('task',{jobId:job.id,requestId:randomUUID(),score:7},actor),{statusCode:409})
 })
@@ -432,7 +433,7 @@ test('comments enter new analysis, edits invalidate it, and confirmed scores sur
  const comment={id:'support',itemId:'task',authorId:'m1',text:'Синтетический замер: 6 часов за неделю.',createdAt:1}
  await x.repository.mutate({action:'comment'},state=>{state.items.push({...x.item,id:'other'});state.comments.push(comment);return{state,touchedIds:['task'],result:{}}})
  const finish=async job=>{
-  x.children.at(-1).emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation:{summary:'Тестовый вывод.',score:6,verdict:'clarify',assessmentKind:'market_idea',matrixBucket:'research-next',decisionValue:'Решить, применять ли подход.',comparison:{status:'insufficient',itemIds:[],reason:'Пока нет материалов для сравнения.'},rationale:'По комментарию автора.',limitations:'Тест',evidenceStrength:'limited',regionalApplicability:{status:'unknown',summary:'Не проверено',sourceUrls:[]},relatedTasks:[]},searchOutcome:'insufficient',sources:[]},web:{calls:1,queries:1,urls:[]}})
+  x.children.at(-1).emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation:{summary:'Тестовый вывод.',score:6,verdict:'clarify',assessmentKind:'market_idea',matrixBucket:'research-next',decisionValue:'Решить, применять ли подход.',rationale:'По комментарию автора.',limitations:'Тест',evidenceStrength:'limited',regionalApplicability:{status:'unknown',summary:'Не проверено',sourceUrls:[]}},searchOutcome:'insufficient',sources:[]},web:{calls:1,queries:1,urls:[]}})
   assert.equal((await x.service.get('task')).job.status,'ready');x.children.at(-1).kill();await new Promise(r=>setImmediate(r))
  }
  let job=await x.start()
@@ -464,9 +465,9 @@ test('backlog batch: all 39 tasks run serially on one snapshot; scores change on
  await assert.rejects(x.service.startBacklog({requestId:randomUUID()},actor),{statusCode:429})
  for(let i=0;i<39;i++){
   const job=(await x.service.get(`task-${i}`)).job
-  assert.equal(job.batchId,request.requestId);assert.equal(job.status,'queued');assert.equal(job.boardContext.items.length,38)
+  assert.equal(job.batchId,request.requestId);assert.equal(job.status,'queued');assert.equal(job.boardContext,undefined)
   assert.equal(x.children.length,i+1)
-  x.children[i].emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation:{summary:'Синтетический разбор.',score:i%11,verdict:'clarify',assessmentKind:'market_idea',matrixBucket:'research-next',decisionValue:'Решить, применять ли подход.',comparison:{status:'insufficient',itemIds:[],reason:'Пока нет материалов для сравнения.'},rationale:'Тест приоритета',limitations:'Тест',evidenceStrength:'limited',regionalApplicability:{status:'unknown',summary:'Тест',sourceUrls:[]},relatedTasks:[]},searchOutcome:'insufficient',sources:[]},web:{calls:1,queries:1,urls:[]}})
+  x.children[i].emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation:{summary:'Синтетический разбор.',score:i%11,verdict:'clarify',assessmentKind:'market_idea',matrixBucket:'research-next',decisionValue:'Решить, применять ли подход.',rationale:'Тест приоритета',limitations:'Тест',evidenceStrength:'limited',regionalApplicability:{status:'unknown',summary:'Тест',sourceUrls:[]}},searchOutcome:'insufficient',sources:[]},web:{calls:1,queries:1,urls:[]}})
   assert.equal((await x.service.get(`task-${i}`)).job.status,'ready')
   x.children[i].kill();await new Promise(r=>setImmediate(r));await x.service.backlog()
  }
@@ -522,14 +523,14 @@ test('adaptive internal review stores zero web usage and leaves old scores intac
  const x=await setup(t,{mode:'codex',conceptReview:true,webSearch:true})
  const before=await x.repository.read(),job=await x.start()
  assert.equal(job.evidencePolicy,'adaptive-signals-v4')
- x.children[0].emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation:{assessmentKind:'bug',matrixBucket:'take-next',summary:'Тест исправления',score:6,verdict:'clarify',decisionValue:'Решить, применять ли подход.',comparison:{status:'insufficient',itemIds:[],reason:'Пока нет материалов для сравнения.'},rationale:'Влияние ошибки',limitations:'Тест',evidenceStrength:'limited',regionalApplicability:{status:'unknown',summary:'Не требуется',sourceUrls:[]},relatedTasks:[]},searchOutcome:'not_needed',sources:[]},web:{calls:0,queries:0,urls:[]}})
+ x.children[0].emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation:{assessmentKind:'bug',matrixBucket:'take-next',summary:'Тест исправления',score:6,verdict:'clarify',decisionValue:'Решить, применять ли подход.',rationale:'Влияние ошибки',limitations:'Тест',evidenceStrength:'limited',regionalApplicability:{status:'unknown',summary:'Не требуется',sourceUrls:[]}},searchOutcome:'not_needed',sources:[]},web:{calls:0,queries:0,urls:[]}})
  const ready=(await x.service.get('task')).job
  assert.equal(ready.status,'ready');assert.equal(ready.searchOutcome,'not_needed');assert.deepEqual(ready.webUsage,{calls:0,queries:0});assert.match(ready.message,/без нового поиска/)
  assert.deepEqual(await x.repository.read(),before)
 })
 
-async function finishAdaptive(x,job,score=7,comparison=null){
- x.children.at(-1).emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation:{assessmentKind:'internal_improvement',matrixBucket:'automate',summary:'Тест внутренней пользы',score,verdict:'recommend',decisionValue:'Решить, применять ли подход.',comparison:comparison??{status:'insufficient',itemIds:[],reason:'Пока нет материалов для сравнения.'},rationale:'Проверено на тесте',limitations:'Тест',evidenceStrength:'limited',regionalApplicability:{status:'unknown',summary:'Не требуется',sourceUrls:[]},relatedTasks:[]}}})
+async function finishAdaptive(x,job,score=7){
+ x.children.at(-1).emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation:{assessmentKind:'internal_improvement',matrixBucket:'automate',summary:'Тест внутренней пользы',score,verdict:'recommend',decisionValue:'Решить, применять ли подход.',rationale:'Проверено на тесте',limitations:'Тест',evidenceStrength:'limited',regionalApplicability:{status:'unknown',summary:'Не требуется',sourceUrls:[]}}}})
  assert.equal((await x.service.get(job.itemId)).job.status,'ready')
  x.children.at(-1).kill();await new Promise(r=>setImmediate(r))
 }
@@ -599,81 +600,20 @@ test('failed scheduled review does not retry after restart or change saved prior
 })
 
 
-test('invented related task is rejected with a specific reason without changing saved scores',async t=>{
+test('new analyses omit peer data and remain current after changes to peers',async t=>{
  const x=await setup(t,{mode:'codex',conceptReview:true})
- const initial=await x.repository.read();initial.items[0].priorityScore=4
- await x.repository.replace(JSON.stringify(initial),initial.updatedAt,[],actor)
+ await x.repository.mutate({action:'seed'},s=>{for(let n=0;n<45;n++)s.items.push({...x.item,id:`peer-${n}`,priorityScore:3});return{state:s,result:{}}})
  const before=await x.repository.read(),job=await x.start()
- x.children[0].emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation:{summary:'Синтетический вывод.',verdict:'clarify',score:6,assessmentKind:'internal_improvement',matrixBucket:'research-next',decisionValue:'Решить, применять ли подход.',comparison:{status:'insufficient',itemIds:[],reason:'Пока нет материалов для сравнения.'},rationale:'Тест связей.',limitations:'Тест.',evidenceStrength:'limited',regionalApplicability:{status:'unknown',summary:'Не требуется.',sourceUrls:[]},relatedTasks:[{itemId:'invented-id',reason:'Такой задачи нет.'}]}}})
- const result=await x.service.get('task')
- assert.equal(result.job.status,'failed')
- assert.match(result.job.message,/ИИ сослался на задачу, которой нет/)
- assert.equal(JSON.parse(fs.readFileSync(path.join(x.dir,'research',job.id,'job.json'),'utf8')).errorCode,'UNKNOWN_RELATED_TASK')
+ assert.equal(job.comparisonDisabled,true)
+ assert.equal(job.boardContext,undefined)
+ assert.equal(job.comparisonContext,undefined)
+ await finishAdaptive(x,job,7)
  assert.deepEqual(await x.repository.read(),before)
-})
-
-test('peer evidence is frozen per analysis; new reports do not overwrite it and changed comments invalidate it',async t=>{
- const x=await setup(t,{mode:'codex',conceptReview:true})
- await x.repository.mutate({action:'seed'},s=>{s.items.push({...x.item,id:'peer',title:'Другой подход',priorityScore:3});return{state:s,result:{}}})
- const runPeer=()=>x.service.start('peer',{requestId:randomUUID(),title:'Другой подход',body:x.item.body},actor)
- const peer=await runPeer();await finishAdaptive(x,peer,8)
- const before=await x.repository.read(),job=await x.start()
- assert.equal(job.comparisonContext.items.length,1);assert.equal(job.comparisonContext.items[0].jobId,peer.id)
- assert.equal('score' in job.comparisonContext.items[0],false)
- await finishAdaptive(x,job,8)
- assert.deepEqual(await x.repository.read(),before)
- const newer=await runPeer();await finishAdaptive(x,newer,5)
- let result=(await x.service.get('task')).job
- assert.equal(result.stale,false);assert.equal(result.comparisonContext.items[0].jobId,peer.id)
- await x.repository.mutate({action:'comment'},s=>{s.comments.push({id:'new',itemId:'peer',authorId:'m1',text:'Изменившееся основание.',createdAt:Date.now()});return{state:s,result:{}}})
- result=(await x.service.get('task')).job;assert.equal(result.stale,true)
- const next=await x.start();assert.deepEqual(next.comparisonContext.items,[])
-})
-
-test('comparison finds ready peer evidence outside the brief board context',async t=>{
- const x=await setup(t,{mode:'codex',conceptReview:true})
- await x.repository.mutate({action:'seed'},s=>{
-  for(let n=0;n<45;n++)s.items.push({...x.item,id:`near-${n}`,createdAt:n+2})
-  s.items.push({...x.item,id:'peer',title:'Другой подход',body:'Изучить перспективность нового метода.'})
-  return{state:s,result:{}}
- })
- const peer=await x.service.start('peer',{requestId:randomUUID(),title:'Другой подход',body:'Изучить перспективность нового метода.'},actor)
- await finishAdaptive(x,peer,8)
- const job=await x.start()
- assert.equal(job.boardContext.items.some(i=>i.id==='peer'),false)
- assert.deepEqual(job.comparisonContext.items.map(i=>i.itemId),['peer'])
-})
-
-test('a new peer score retires the old comparison without changing the task score or board',async t=>{
- const x=await setup(t,{mode:'codex',conceptReview:true})
- await x.repository.mutate({action:'seed'},s=>{s.items.push({...x.item,id:'peer',title:'Другой подход',priorityScore:10});return{state:s,result:{}}})
- const startPeer=()=>x.service.start('peer',{requestId:randomUUID(),title:'Другой подход',body:x.item.body},actor)
- await finishAdaptive(x,await startPeer(),6)
- const before=await x.repository.read(),job=await x.start()
- assert.equal(job.comparisonContext.items[0].aiScore,6)
- await finishAdaptive(x,job,7,{status:'advantage',itemIds:['peer'],reason:'Общий процесс пригодится чаще.'})
- assert.equal((await x.service.get('task')).job.comparisonCurrent,true)
- await finishAdaptive(x,await startPeer(),6)
- assert.equal((await x.service.get('task')).job.comparisonCurrent,true)
- await finishAdaptive(x,await startPeer(),8)
+ await x.repository.mutate({action:'edit-peer'},s=>{s.items[1].body='Новое описание';s.items[1].priorityScore=9;s.comments.push({id:'peer-comment',authorId:'m1',itemId:'peer-0',text:'Новое основание',createdAt:Date.now()});return{state:s,result:{}}})
  const result=(await x.service.get('task')).job
- assert.equal(result.comparisonCurrent,false)
- assert.equal(result.recommendation.score,7)
  assert.equal(result.stale,false)
- assert.deepEqual(await x.repository.read(),before)
-})
-
-test('contradictory comparison is rejected with an explanation and never changes saved scores',async t=>{
- const x=await setup(t,{mode:'codex',conceptReview:true})
- await x.repository.mutate({action:'seed'},s=>{s.items.push({...x.item,id:'peer',title:'Другой подход'});return{state:s,result:{}}})
- const peer=await x.service.start('peer',{requestId:randomUUID(),title:'Другой подход',body:x.item.body},actor)
- await finishAdaptive(x,peer,6)
- const before=await x.repository.read(),job=await x.start()
- const recommendation={...(await x.service.get('peer')).job.recommendation,score:7,comparison:{status:'equal',itemIds:['peer'],reason:'Равный приоритет при разных баллах.'}}
- x.children.at(-1).emit('message',{type:'review',review:{jobId:job.id,packetHash:job.packetHash,recommendation}})
- const result=(await x.service.get('task')).job
- assert.equal(result.status,'failed');assert.match(result.message,/Балл ИИ противоречит/)
- assert.deepEqual(await x.repository.read(),before)
+ assert.equal(result.recommendation.score,7)
+ assert.equal((await x.repository.read()).items[0].priorityScore,before.items[0].priorityScore)
 })
 
 for(const mode of ['codex','openrouter'])test(`${mode}: inbox confirmation preserves AI score; backlog review is available`,async t=>{

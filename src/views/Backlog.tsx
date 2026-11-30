@@ -133,8 +133,6 @@ export function Backlog({ onOpen }: { onOpen: (id: string) => void }) {
     document.addEventListener('visibilitychange',refresh)
     return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
   },[])
-  const [sort,setSort]=useState<'saved'|'ai'>('saved')
-  const proposed=(id:string)=>{const j=review.data?.jobs.find(j=>j.itemId===id);return j?.status==='ready'&&!j.stale&&!j.reviewDue?j.score:null}
   const aiReview=(item:Item)=>{const j=review.data?.jobs.find(j=>j.itemId===item.id);return <TrendwatchReview item={item} onOpen={onOpen} preview refreshKey={j?`${j.id}:${j.status}:${j.stale}`:''}/>}
   const [matrixNotice,setMatrixNotice]=useState('')
   const needsReview=(item:Item)=>Boolean(review.data?.reviews?.find(r=>r.itemId===item.id)?.needsDecision)
@@ -157,7 +155,7 @@ export function Backlog({ onOpen }: { onOpen: (id: string) => void }) {
   const rows = state.items
     .filter((item) => item.lane === 'backlog' && !item.parentId)
     .slice()
-    .sort((a,b)=>sort==='ai'?(proposed(b.id)??-1)-(proposed(a.id)??-1):(scoreOf(b)??-1)-(scoreOf(a)??-1))
+    .sort((a,b)=>(scoreOf(b)??-1)-(scoreOf(a)??-1))
   const matrixRows = rows.filter((item) => isMatrixBucket(backlogBucket(item,state.criteria) as Item['matrixBucket']))
   const unassignedMatrixRows = rows.filter((item) => !isMatrixBucket(backlogBucket(item,state.criteria) as Item['matrixBucket']))
   const matrix = MATRIX_BUCKETS.map((bucket) => ({
@@ -239,7 +237,7 @@ export function Backlog({ onOpen }: { onOpen: (id: string) => void }) {
         <div>
           <span className="eyebrow">Приоритеты</span>
           <h1>Бэклог</h1>
-          <p>{sort==='ai'?'Порядок по предложению ИИ. Сохранённые оценки изменятся только после подтверждения.':'Задачи отсортированы по итоговой оценке. Нажмите на число, чтобы изменить его.'}</p>
+          <p>Задачи отсортированы по итоговой оценке. Нажмите на число, чтобы изменить его.</p>
         </div>
         <button type="button" className="secondary-button" onClick={() => setSettings(true)}>
           <Icon name="settings" />
@@ -257,18 +255,16 @@ export function Backlog({ onOpen }: { onOpen: (id: string) => void }) {
       </div>
 
       <div className="backlog-ai-toolbar">
-        <label>Сортировка <select aria-label="Сортировка бэклога" value={sort} onChange={e=>setSort(e.target.value as 'saved'|'ai')}><option value="saved">По сохранённой оценке</option><option value="ai">По оценке ИИ</option></select></label>
         {review.data?.batch?.active?<button type="button" className="text-button" disabled={review.busy} onClick={()=>void review.run(true)}>Остановить</button>:null}
         {review.data?.batch?<span role="status">Обработано {review.data.batch.completed} из {review.data.batch.total}{review.data.batch.failed?` · Ошибок ${review.data.batch.failed}`:''}{review.data.batch.cancelled?` · Отменено ${review.data.batch.cancelled}`:''}</span>:null}
         <details ref={moreMenu} className="backlog-more">
           <summary role="button" className="secondary-button compact-button" aria-label="Действия бэклога" title="Действия бэклога">⋯</summary>
           <div className="backlog-more-popover">
-            <button type="button" disabled={review.busy||!review.data?.available||review.data.busy||!rows.length||syncStatus!=='saved'} onClick={()=>{if(moreMenu.current)moreMenu.current.open=false;void review.run().then(ok=>{if(ok)setSort('ai')})}}>Переоценить бэклог</button>
+            <button type="button" disabled={review.busy||!review.data?.available||review.data.busy||!rows.length||syncStatus!=='saved'} onClick={()=>{if(moreMenu.current)moreMenu.current.open=false;void review.run()}}>Переоценить бэклог</button>
           </div>
         </details>
       </div>
       {review.error?<p className="research-error" role="alert">{review.error}</p>:null}
-      {sort==='ai'?<p className="backlog-ai-caption">{tab==='matrix'?'Сортировка внутри колонок. ':''}При равных баллах сохраняется порядок доски. Без актуальной оценки ИИ — в конце. Переносы между колонками остаются за вами.</p>:null}
 
       {rows.length ? (
         <>
@@ -321,7 +317,6 @@ export function Backlog({ onOpen }: { onOpen: (id: string) => void }) {
                             </button>
                             <AgentBadge item={item} compact />
                             {reviewLabel(item)}
-                            {sort==='ai'&&proposed(item.id)===null?<span className="backlog-ai-unrated">Без оценки ИИ</span>:null}
                           </div>
                           <div className="backlog-meta">
                             {owner ? (
@@ -395,7 +390,6 @@ export function Backlog({ onOpen }: { onOpen: (id: string) => void }) {
                       </button>
                       <AgentBadge item={item} compact />
                             {reviewLabel(item)}
-                            {sort==='ai'&&proposed(item.id)===null?<span className="backlog-ai-unrated">Без оценки ИИ</span>:null}
                     </div>
                     <span className="backlog-score-pair">{aiReview(item)}<span className="score-badge">{scoreOf(item) ?? '—'}</span></span>
                   </div>
@@ -455,7 +449,6 @@ export function Backlog({ onOpen }: { onOpen: (id: string) => void }) {
                               </button>
                               <AgentBadge item={item} compact />
                             {reviewLabel(item)}
-                            {sort==='ai'&&proposed(item.id)===null?<span className="backlog-ai-unrated">Без оценки ИИ</span>:null}
                             </div>
                             <div className="backlog-meta matrix-card-meta">
                               {owner ? (
@@ -503,7 +496,6 @@ export function Backlog({ onOpen }: { onOpen: (id: string) => void }) {
                             </button>
                             <AgentBadge item={item} compact />
                             {reviewLabel(item)}
-                            {sort==='ai'&&proposed(item.id)===null?<span className="backlog-ai-unrated">Без оценки ИИ</span>:null}
                           </div>
                           <div className="backlog-meta matrix-card-meta">
                             {owner ? (

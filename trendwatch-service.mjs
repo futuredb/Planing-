@@ -10,7 +10,7 @@ import { startSchema, confirmationSchema, snapshot, fingerprint, validScore, val
 import { compactMaterials, packetHash, reviewPacket, reviewImportSchema, validateSavedReview, reviewReport } from './trendwatch-lite.mjs'
 import { launchOpenRouter, openRouterErrorMessage, safeOpenRouterDiagnostics } from './trendwatch-openrouter.mjs'
 import { launchCodex, codexErrorMessage } from './trendwatch-codex.mjs'
-import { boardContext, taskComments, comparisonContext, comparisonInputsMatch, quickHash, quickConfirmationSchema, validateQuickReview, quickReport, draftInputSchema, draftReviewSchema } from './trendwatch-quick.mjs'
+import { boardContext, taskComments, comparisonContext, quickHash, quickConfirmationSchema, validateQuickReview, quickReport, draftInputSchema, draftReviewSchema } from './trendwatch-quick.mjs'
 import { withActor } from './portal-auth.mjs'
 
 const workerFile = fileURLToPath(new URL('./trendwatch-worker.mjs', import.meta.url))
@@ -61,7 +61,7 @@ export function createTrendwatchService({ repository, directory, enabled=false, 
     const confirmedCapture=snapshot(item,state.criteria)
     if(['adaptive-signals-v2','adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy)&&item.trendwatchDecision)confirmedCapture.matrixBucket=item.trendwatchDecision.matrixBucket
     const confirmed=item.trendwatchDecision?.jobId===job.id&&item.trendwatchDecision.reviewFingerprint===fingerprint(confirmedCapture)
-    return (snapshotMatches(job,item,state.criteria)||confirmed)&&commentsMatch(job,state,item)&&comparisonInputsMatch(job.comparisonContext,state)&&(!job.boardContext||fingerprint(boardContext(state,item,job.priorityPolicy==='concept-mvp-v1'))===fingerprint(job.boardContext))
+    return (snapshotMatches(job,item,state.criteria)||confirmed)&&commentsMatch(job,state,item)
   })
   const comparisonFor=(state,item,sourceJobs=[...jobs.values()])=>comparisonContext(state,item,{items:state.items},sourceJobs.filter(j=>!isStale(j,state)))
   const comparisonCurrent=(job,state)=>job.evidencePolicy!=='adaptive-signals-v4'||!job.recommendation?.comparison||job.recommendation.comparison.status==='insufficient'||job.recommendation.comparison.itemIds.every(id=>{
@@ -70,7 +70,7 @@ export function createTrendwatchService({ repository, directory, enabled=false, 
     return peer&&current&&peer.aiScore===current.recommendation?.score
   })
   const publicJob=(job,state)=>job?{id:job.id,itemId:job.itemId,status:job.status,stage:job.stage,createdAt:job.createdAt,completedAt:job.completedAt,
-    reviewCycleDueAt:job.reviewCycleDueAt,batchId:job.batchId,priorityPolicy:job.priorityPolicy,teamContext:job.teamContext,commentContext:job.commentContext,evidencePolicy:job.evidencePolicy,webSearch:job.webSearch??false,searchOutcome:job.searchOutcome,webUsage:job.webUsage,researchUnavailable:job.researchUnavailable??false,automatic:job.automatic??false,format:job.format,boardContext:job.boardContext,comparisonContext:job.comparisonContext,mode:job.mode??'runtime',packetHash:job.packetHash,sourceJobId:job.sourceJobId,sourceCount:job.sourceCount,
+    reviewCycleDueAt:job.reviewCycleDueAt,batchId:job.batchId,comparisonDisabled:job.comparisonDisabled,priorityPolicy:job.priorityPolicy,teamContext:job.teamContext,commentContext:job.commentContext,evidencePolicy:job.evidencePolicy,webSearch:job.webSearch??false,searchOutcome:job.searchOutcome,webUsage:job.webUsage,researchUnavailable:job.researchUnavailable??false,automatic:job.automatic??false,format:job.format,boardContext:job.boardContext,comparisonContext:job.comparisonContext,mode:job.mode??'runtime',packetHash:job.packetHash,sourceJobId:job.sourceJobId,sourceCount:job.sourceCount,
     sourceMessage:researchStopMessage(job.sourceStopReason),stopReason:job.stopReason,
     context:job.context,snapshot:job.snapshot,recommendation:job.recommendation??null,evidence:job.evidence??[],message:(job.status==='insufficient'?researchStopMessage(job.stopReason):null)||job.message||null,
     failure:job.status==='failed'&&job.mode==='openrouter'&&openRouterErrorMessage(job.errorCode)?{code:job.errorCode,...safeOpenRouterDiagnostics(job.errorDiagnostics)}:null,
@@ -84,7 +84,7 @@ export function createTrendwatchService({ repository, directory, enabled=false, 
       if(!item||item.lane!==(job.batchId?'backlog':'inbox')||!snapshotMatches(job,item,state.criteria)||!commentsMatch(job,state,item)||(job.batchId&&isStale(job,state))){
         job.status='cancelled';job.message='Задача или контекст изменились до запуска. Повторите анализ вручную.';save(job);continue
       }
-      if(!job.batchId){job.boardContext=boardContext(state,item,job.priorityPolicy==='concept-mvp-v1');if(['adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy))job.comparisonContext=comparisonFor(state,item)}
+      if(!job.batchId&&!job.comparisonDisabled){job.boardContext=boardContext(state,item,job.priorityPolicy==='concept-mvp-v1');if(!job.comparisonDisabled&&['adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy))job.comparisonContext=comparisonFor(state,item)}
       const {sources}=JSON.parse(fs.readFileSync(path.join(directory,job.id,'materials.json'),'utf8'))
       job.packetHash=quickHash(job,sources);job.status='queued';job.stage='prioritizing';job.message=null;save(job)
       run(job)
@@ -109,7 +109,7 @@ export function createTrendwatchService({ repository, directory, enabled=false, 
           const {sources}=JSON.parse(fs.readFileSync(path.join(directory,job.id,'materials.json'),'utf8'))
           if(job.format!=='quick-v1'&&(input.jobId!==job.id||input.packetHash!==job.packetHash||packetHash(job,sources)!==job.packetHash))throw new Error('PACKET_MISMATCH')
           const result=job.format==='quick-v1'?validateQuickReview(input,job,sources,message.web):validateSavedReview(input,job,sources)
-          Object.assign(job,result,{status:'ready',completedAt:Date.now(),message:result.researchUnavailable?'Предварительная оценка по задаче и комментариям. Поиск не дал пригодных материалов.':job.webSearch&&result.searchOutcome!=='not_needed'?'Короткая оценка с лёгким веб-поиском. Итог подтверждает человек.':job.format==='quick-v1'?'Короткая оценка по задаче и контексту доски, без нового поиска. Итог подтверждает человек.':'Короткий разбор Codex по сохранённым материалам. Нового поиска не было. Цитаты сверены с архивом; оценку подтверждает человек.'})
+          Object.assign(job,result,{status:'ready',completedAt:Date.now(),message:result.researchUnavailable?'Предварительная оценка по задаче и комментариям. Поиск не дал пригодных материалов.':job.webSearch&&result.searchOutcome!=='not_needed'?'Короткая оценка с лёгким веб-поиском. Итог подтверждает человек.':job.format==='quick-v1'?'Короткая оценка по задаче и комментариям, без нового поиска. Итог подтверждает человек.':'Короткий разбор Codex по сохранённым материалам. Нового поиска не было. Цитаты сверены с архивом; оценку подтверждает человек.'})
           if(message.usage)job.usage=Object.fromEntries(['input_tokens','cached_input_tokens','output_tokens'].filter(k=>Number.isSafeInteger(message.usage[k])&&message.usage[k]>=0).map(k=>[k,message.usage[k]]))
           fs.writeFileSync(path.join(directory,job.id,'report.md'),(job.format==='quick-v1'?quickReport(job):reviewReport(job)),{mode:0o600});save(job)
         }
@@ -145,8 +145,8 @@ export function createTrendwatchService({ repository, directory, enabled=false, 
       if(!auto&&!batch&&occupied)throw fail(429,'Одно исследование уже выполняется. Дождитесь завершения или отмените его.')
       const job={id:randomUUID(),requestId:input.requestId,itemId,actorId:actor.id,snapshot:capture,fingerprint:hash,context:input.context,
         createdAt:Math.max(Date.now(),(current?.createdAt??0)+1),status:'queued',stage:'planning',mode,automatic:auto,...(cycleDueAt!==null?{reviewCycleDueAt:cycleDueAt}:{}),...(batch?{batchId:batch.id,batchCreatedAt:batch.createdAt}: {})}
-      if(quickMode(mode))Object.assign(job,{format:'quick-v1',priorityPolicy:conceptReview?'concept-mvp-v1':'criteria-v2',evidencePolicy:conceptReview?'adaptive-signals-v4':'idea-relevance-v1',...(conceptReview?{teamContext:structuredClone(conceptTeamContext),commentContext:taskComments(state,item)}:{}),webSearch,boardContext:boardContext(state,item,conceptReview)})
-      if(['adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy))job.comparisonContext=comparisonFor(state,item,batch?.analysisJobs)
+      if(quickMode(mode))Object.assign(job,{format:'quick-v1',priorityPolicy:conceptReview?'concept-mvp-v1':'criteria-v2',evidencePolicy:conceptReview?'adaptive-signals-v4':'idea-relevance-v1',...(conceptReview?{comparisonDisabled:true,teamContext:structuredClone(conceptTeamContext),commentContext:taskComments(state,item)}:{boardContext:boardContext(state,item,conceptReview)}),webSearch})
+      if(!job.comparisonDisabled&&['adaptive-signals-v3','adaptive-signals-v4'].includes(job.evidencePolicy))job.comparisonContext=comparisonFor(state,item,batch?.analysisJobs)
       if(mode==='assisted'||quickMode(mode)){
         let sources=[],sourceJob
         for(const previous of [...jobs.values()].filter(j=>j.itemId===itemId).sort((a,b)=>b.createdAt-a.createdAt)){

@@ -23,7 +23,8 @@ export function SprintGoalCards({ weekStart, sprint, onChange, onToggleComplete 
 }) {
   const results = readGoalTexts(sprint)
   const flags = goalFlags(sprint, results)
-  const outerGlow = new URLSearchParams(window.location.search).get('goalGlow') === 'outer'
+  const glow = new URLSearchParams(window.location.search).get('goalGlow')
+  const outerGlow = glow === 'outer'
   const week = Math.floor(Date.parse(weekStart) / (7 * 86_400_000))
   const [dialog, setDialog] = useState<{ mode: 'create' | 'edit' | 'delete'; index: number; title: string; details: GoalDetails } | null>(null)
   function saveDialog(title: string, details: GoalDetails) {
@@ -46,13 +47,13 @@ export function SprintGoalCards({ weekStart, sprint, onChange, onToggleComplete 
       <ul className="week-goal-list" role="list">
         {results.map((result, index) => {
           const details = sprint?.goalResultDetails?.[index] ?? defaultGoalDetails
-          const light = (
+          const light = outerGlow || glow === 'inner' ? (
             <span className="week-goal-light" aria-hidden="true">
               <span className="week-goal-beam" />
               <span className="week-goal-bloom" />
               <span className="week-goal-core" />
             </span>
-          )
+          ) : <span className="week-goal-beam" aria-hidden="true" />
           return <li className="week-goal-result" key={index} data-complete={Boolean(flags[index])}
             style={{ '--goal-hue': goalHue(week, index) } as CSSProperties}>
             {outerGlow && light}

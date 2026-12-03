@@ -23,8 +23,6 @@ export function SprintGoalCards({ weekStart, sprint, onChange, onToggleComplete 
 }) {
   const results = readGoalTexts(sprint)
   const flags = goalFlags(sprint, results)
-  const glow = new URLSearchParams(window.location.search).get('goalGlow')
-  const outerGlow = glow === 'outer'
   const week = Math.floor(Date.parse(weekStart) / (7 * 86_400_000))
   const [dialog, setDialog] = useState<{ mode: 'create' | 'edit' | 'delete'; index: number; title: string; details: GoalDetails } | null>(null)
   function saveDialog(title: string, details: GoalDetails) {
@@ -47,18 +45,14 @@ export function SprintGoalCards({ weekStart, sprint, onChange, onToggleComplete 
       <ul className="week-goal-list" role="list">
         {results.map((result, index) => {
           const details = sprint?.goalResultDetails?.[index] ?? defaultGoalDetails
-          const light = outerGlow || glow === 'inner' ? (
+          return <li className="week-goal-result" key={index} data-complete={Boolean(flags[index])}
+            style={{ '--goal-hue': goalHue(week, index) } as CSSProperties}>
             <span className="week-goal-light" aria-hidden="true">
               <span className="week-goal-beam" />
               <span className="week-goal-bloom" />
               <span className="week-goal-core" />
             </span>
-          ) : <span className="week-goal-beam" aria-hidden="true" />
-          return <li className="week-goal-result" key={index} data-complete={Boolean(flags[index])}
-            style={{ '--goal-hue': goalHue(week, index) } as CSSProperties}>
-            {outerGlow && light}
             <div className="week-goal-card">
-              {!outerGlow && light}
               <IconSticker icon={details.icon} complete={Boolean(flags[index])}
                 label={`Выполнение результата: ${result}`} onToggle={() => onToggleComplete(index)} />
               <span className="week-goal-copy" title={result}>{result}</span>

@@ -122,77 +122,6 @@
   box-shadow: inset 0 0 0 1px var(--workspace-stroke);
 }
 
-.week-goal-card:has(> .week-goal-light, > .week-goal-beam) {
-  isolation: isolate;
-  backdrop-filter: none;
-}
-
-.week-goal-card > .week-goal-light {
-  inset: 1px;
-  border-radius: inherit;
-  mask-image: linear-gradient(to bottom, transparent 4%, rgb(0 0 0 / 32%) 48%, black 85%);
-}
-
-/* Full-card gradients. Keep the paint separate so the actions menu can extend past the card. */
-.week-goal-result {
-  --wash-base: calc(var(--goal-hue) + 34);
-  --wash-accent: calc(var(--goal-hue) - 26);
-  --wash-ink: #101222;
-}
-.week-goal-result:nth-child(2) {
-  --wash-base: var(--goal-hue);
-  --wash-accent: calc(var(--goal-hue) + 22);
-  --wash-ink: white;
-}
-.week-goal-result:nth-child(3) {
-  --wash-base: calc(var(--goal-hue) + 92);
-  --wash-accent: calc(var(--goal-hue) - 84);
-}
-.week-goal-result[data-complete="true"] {
-  --wash-base: 153;
-  --wash-accent: 140;
-}
-
-.week-goal-card > .week-goal-beam {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: clip;
-  border-radius: inherit;
-  pointer-events: none;
-  box-shadow: inset 0 0 7px oklch(80% .12 var(--wash-accent) / .48);
-  background:
-    radial-gradient(ellipse 86% 67% at 50% 50%,
-      oklch(91% .09 var(--wash-accent)) 18%, oklch(82% .14 var(--wash-accent)) 44%,
-      oklch(53% .23 var(--wash-base)) 67%, oklch(23% .11 var(--wash-base)) 92%, transparent 121%),
-    oklch(64% .15 var(--wash-accent));
-}
-.week-goal-result:nth-child(2) .week-goal-card > .week-goal-beam {
-  background: radial-gradient(ellipse 80% 74% at 48% 55%,
-    oklch(15% .065 var(--wash-base)) 12%, oklch(26% .13 var(--wash-base)) 45%,
-    oklch(49% .22 var(--wash-base)) 67%, oklch(76% .20 var(--wash-accent)) 90%,
-    oklch(84% .13 var(--wash-accent)));
-}
-.week-goal-result:nth-child(3) .week-goal-card > .week-goal-beam {
-  background: radial-gradient(ellipse at 18% 0%,
-    oklch(95% .21 var(--wash-base)), oklch(86% .23 var(--wash-base)) 57%, oklch(74% .20 var(--wash-base)));
-}
-.week-goal-result:nth-child(3) .week-goal-card > .week-goal-beam::before {
-  content: '';
-  position: absolute;
-  inset: -35% -8%;
-  transform: skewY(14deg);
-  background: radial-gradient(ellipse 32% 46% at 72% 45%,
-    oklch(72% .27 var(--wash-accent)) 6%, oklch(64% .245 var(--wash-accent)) 32%,
-    oklch(65% .12 var(--wash-accent)) 53%, transparent 96%);
-}
-
-.week-goal-card:has(> .week-goal-beam) .week-goal-copy { color: var(--wash-ink); }
-.week-goal-card:has(> .week-goal-beam) .week-goal-menu > button {
-  color: white;
-  background-color: rgb(17 13 32 / 76%);
-}
-
 @media (forced-colors: none) {
   .week-goal-card::before {
     content: '';
@@ -259,6 +188,6 @@
 }
 
 @media (forced-colors: active) {
-  .week-goal-light, .week-goal-card > .week-goal-beam { display: none; }
+  .week-goal-light { display: none; }
   .week-goal-card { border: 1px solid CanvasText; backdrop-filter: none; }
 }

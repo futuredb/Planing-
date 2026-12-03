@@ -122,6 +122,17 @@
   box-shadow: inset 0 0 0 1px var(--workspace-stroke);
 }
 
+.week-goal-card:has(> .week-goal-light) {
+  isolation: isolate;
+  backdrop-filter: none;
+}
+
+.week-goal-card > .week-goal-light {
+  inset: 1px;
+  border-radius: inherit;
+  mask-image: linear-gradient(to bottom, transparent 4%, rgb(0 0 0 / 32%) 48%, black 85%);
+}
+
 @media (forced-colors: none) {
   .week-goal-card::before {
     content: '';

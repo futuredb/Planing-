@@ -1,6 +1,7 @@
 const attachmentPathPrefix = '/api/attachments/'
+export const MAX_STATE_REQUEST_BYTES = 32 * 1024 * 1024
 
-function attachmentUrl(id) {
+export function attachmentUrl(id) {
   return `${attachmentPathPrefix}${encodeURIComponent(id)}`
 }
 

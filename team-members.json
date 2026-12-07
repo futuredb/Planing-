@@ -1,0 +1,7 @@
+[
+  { "id": "m1", "name": "Лиля", "role": "", "avatar": "/avatars/m1.png?v=2" },
+  { "id": "m2", "name": "Ваня", "role": "", "avatar": "/avatars/m2.png?v=2" },
+  { "id": "m3", "name": "Саша", "role": "", "avatar": "/avatars/m3.png?v=2" },
+  { "id": "m4", "name": "Даша", "role": "", "avatar": "/avatars/m4.png?v=2" },
+  { "id": "m5", "name": "Свят", "role": "", "avatar": "/avatars/m5.png?v=2" }
+]

@@ -1,0 +1,297 @@
+.drawer-score-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 34px;
+  border-radius: var(--radius-menu-item);
+  background: var(--surface-card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.task-page output.drawer-score-field { padding-inline: 10px 32px; }
+.task-page .drawer-score-field input[type="number"] {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 32px 0 10px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  appearance: textfield;
+}
+.drawer-score-field input::-webkit-inner-spin-button,
+.drawer-score-field input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.drawer-score-field > span:last-child {
+  position: absolute;
+  inset-inline-end: 9px;
+  color: var(--muted);
+  font-weight: 450;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .drawer-score-field:has(input:hover) { background: var(--surface-strong); }
+}
+@media (max-width: 767px) {
+  .drawer-score-field { height: 44px; }
+}
+
+.drawer-score {
+  container-type: inline-size;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-block-start: 12px;
+  border-top: 1px solid var(--line);
+}
+.drawer-score h2 { color: var(--muted-strong); font-size: 13px; font-weight: 550; }
+.drawer-score-hint { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.drawer-score-heading { display: flex; align-items: center; gap: 2px; }
+.criteria-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 2px;
+  border-radius: var(--menu-item-radius);
+  background: transparent;
+  text-align: start;
+}
+.criteria-toggle:is(:hover, :focus-visible) { color: var(--ink); }
+.drawer-criteria:not([hidden]) { display: grid; }
+
+.drawer-criteria .score-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas: "criterion value" "range range";
+  align-items: center;
+  gap: 5px 8px;
+  padding-block: 9px;
+  font-size: 13px;
+}
+
+.drawer-criteria .score-control + .score-control,
+.discussion-list > li + li { border-top: 1px solid var(--line); }
+
+.drawer-criteria label { grid-area: criterion; font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
+.score-reading { grid-area: value; color: var(--muted); font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.score-reading output { color: var(--ink); font-size: 15px; font-weight: 600; }
+
+.score-slider {
+  --thumb-size: 28px;
+  --rail-inset: 4px;
+  --rail-height: calc(var(--thumb-size) + 2 * var(--rail-inset));
+  --rail-color: light-dark(#e6e6e6, #212122);
+  --thumb-fill: light-dark(color-mix(in srgb, var(--sber-green) 60%, var(--accent)), #39dc57);
+  --dark-progress-tint: 36%;
+  --dark-progress-color: color-mix(in srgb, var(--thumb-fill) var(--dark-progress-tint), #171819);
+  --thumb-edge: color-mix(in srgb, var(--thumb-fill) 88%, var(--ink));
+  --thumb-shadow: 0 1px 2px rgb(0 0 0 / 14%);
+  grid-area: range;
+  position: relative;
+  container-type: inline-size;
+  height: var(--rail-height);
+  min-width: 0;
+  border-radius: var(--radius-control);
+  background: var(--rail-color);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.score-slider[data-inverted] {
+  --thumb-fill: light-dark(#dc3543, #ff5962);
+  --dark-progress-tint: 42%;
+}
+
+/* The thumb travels one rail width minus its padded footprint. */
+.score-slider::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: calc(var(--rail-height) + (100% - var(--rail-height)) * var(--score-position));
+  border-radius: inherit;
+  background: light-dark(
+    color-mix(in srgb, var(--thumb-fill) 20%, var(--surface)),
+    color-mix(in srgb, var(--dark-progress-color) 66%, #111)
+  );
+  pointer-events: none;
+}
+
+/* The tick line spans the travel of the thumb's center, including both end stops. */
+.score-ticks {
+  position: absolute;
+  inset-inline-start: calc(var(--rail-inset) + var(--thumb-size) / 2);
+  width: calc(100% - 2 * var(--rail-inset) - var(--thumb-size));
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  color: color-mix(in srgb, var(--control-line) 75%, var(--muted));
+  --tick-size: min(3.5px, calc((100cqi - 2 * var(--rail-inset) - var(--thumb-size)) * var(--tick-ratio) * .6));
+}
+/* A zero-length dash at the very end of an SVG line can be clipped by the renderer. */
+.score-ticks line { stroke: currentColor; stroke-linecap: round; stroke-width: var(--tick-size); }
+.score-ticks circle { fill: currentColor; r: calc(var(--tick-size) / 2); }
+.score-ticks-filled {
+  color: light-dark(var(--thumb-fill), color-mix(in srgb, var(--dark-progress-color) 88%, var(--thumb-fill)));
+  /* The tick viewport begins half a rail height from the outer edge. */
+  clip-path: inset(-2px calc((1 - var(--score-position)) * 100% - var(--rail-height) / 2) -2px -2px) view-box;
+}
+
+.score-slider input[type="range"] {
+  position: absolute;
+  inset: 0;
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--rail-inset);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  touch-action: pan-y pinch-zoom;
+  cursor: grab;
+}
+.score-slider input[type="range"]:active { cursor: grabbing; }
+.score-slider input:focus-visible { outline: var(--control-focus-outline); outline-offset: 2px; }
+
+.score-slider input::-webkit-slider-runnable-track { height: var(--thumb-size); background: transparent; }
+.score-slider input::-moz-range-track { height: var(--thumb-size); background: transparent; }
+.score-slider input::-moz-range-progress { background: transparent; }
+.score-slider input::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border: 1px solid var(--thumb-edge);
+  border-radius: calc(var(--radius-control) - var(--rail-inset));
+  background: var(--thumb-fill);
+  box-shadow: var(--thumb-shadow);
+}
+.score-slider input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border: 1px solid var(--thumb-edge);
+  border-radius: calc(var(--radius-control) - var(--rail-inset));
+  background: var(--thumb-fill);
+  box-shadow: var(--thumb-shadow);
+}
+
+@media (forced-colors: active) {
+  .score-slider {
+    forced-color-adjust: none;
+    --rail-color: Canvas;
+    --thumb-fill: Highlight;
+    --thumb-edge: Highlight;
+    --thumb-shadow: none;
+    outline: 1px solid ButtonText;
+  }
+  .score-ticks, .score-ticks-filled { color: ButtonText; }
+  .score-slider::before { background: color-mix(in srgb, Highlight 30%, Canvas); }
+  .score-slider input:focus-visible { outline: 2px solid Highlight; }
+}
+
+.drawer-research-decision {
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.drawer-research-decision summary { font-weight: 550; cursor: pointer; }
+.drawer-research-decision p { margin-top: 8px; white-space: pre-wrap; }
+.drawer-research-decision .text-button { margin-top: 8px; }
+
+.drawer-discussion {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-inline: var(--drawer-inset);
+  padding-block: 20px var(--drawer-inset);
+  border-top: 1px solid var(--line);
+}
+.drawer-discussion h2 { font-size: 15px; font-weight: 600; }
+.discussion-history:empty { display: none; }
+.discussion-list { min-width: 0; margin: 0; padding: 0; list-style: none; }
+
+.discussion-list > li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding-block: 12px;
+}
+.discussion-list > li:first-child { padding-top: 0; }
+.discussion-list > li:last-child { padding-bottom: 0; }
+
+.comment-avatar {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+  background: var(--surface-strong);
+}
+.comment-avatar .face.card { width: 100%; height: 100%; border: 0; }
+
+.comment-byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  line-height: 20px;
+}
+.comment-byline strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.comment-byline time { color: var(--muted); font-size: 12px; }
+.comment-content p {
+  margin-top: 3px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.discussion-form {
+  --composer-border: 0px;
+  --composer-padding: 7px 4px 7px 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-card);
+}
+.discussion-form:focus-within { border-color: var(--control-line); }
+.discussion-form:has(textarea:focus-visible) { outline: var(--control-focus-outline); }
+.discussion-form .growing-textarea { font-size: 14px; }
+.discussion-form .growing-textarea > span { min-height: 36px; }
+.task-page .discussion-form .growing-textarea > textarea {
+  min-height: 0;
+  padding: var(--composer-padding);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  outline: 0;
+}
+.discussion-send {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+}
+
+@media (pointer: coarse) {
+  .discussion-form { --composer-padding: 10px 4px 10px 8px; }
+  .discussion-form .growing-textarea { font-size: 16px; }
+  .discussion-form .growing-textarea > span { min-height: 44px; }
+  .discussion-send { width: 44px; height: 44px; }
+  .score-slider { --thumb-size: 34px; --rail-inset: 5px; }
+  .criteria-toggle { min-height: 44px; }
+}

@@ -1,13 +1,9 @@
+import { defaultMatrixStages } from './matrix-stages'
 import type { AppState, Criterion } from './types'
 import { mondayOf, nextMonday, uid } from './dates'
+import teamMembers from '../team-members.json' with { type: 'json' }
 
-export const TEAM_MEMBERS = [
-  { id: 'm1', name: 'Лиля', role: '', avatar: '/avatars/m1.png?v=2' },
-  { id: 'm2', name: 'Ваня', role: '', avatar: '/avatars/m2.png?v=2' },
-  { id: 'm3', name: 'Саша', role: '', avatar: '/avatars/m3.png?v=2' },
-  { id: 'm4', name: 'Даша', role: '', avatar: '/avatars/m4.png?v=2' },
-  { id: 'm5', name: 'Свят', role: '', avatar: '/avatars/m5.png?v=2' },
-]
+export const TEAM_MEMBERS = teamMembers
 
 export const DEFAULT_CRITERIA: Criterion[] = [
   { id: 'c-reach', name: 'Охват', weight: 1, invert: false, hint: '', max: 3, step: 0.5 },
@@ -24,7 +20,7 @@ const LEGACY_SETS = [
 ]
 
 export function isLegacyCriteria(criteria: Criterion[] | undefined) {
-  if (!criteria?.length) return true
+  if (!criteria) return true
   const names = criteria.map((c) => c.name)
   return LEGACY_SETS.some(
     (set) => set.length === names.length && set.every((name, i) => names[i] === name),
@@ -39,6 +35,10 @@ function emptyBoard(): Omit<AppState, 'items' | 'comments'> {
     members,
     currentMemberId: members[0].id,
     roles: {},
+    roleSettings: [],
+    inboxColumnMigrated: true,
+    matrixStages: defaultMatrixStages,
+    matrixStageOrder: [],
     criteria: DEFAULT_CRITERIA.map((c) => ({ ...c })),
     sprints: [
       {
@@ -74,6 +74,10 @@ export function createSeed(): AppState {
     members,
     currentMemberId: members[0].id,
     roles: {},
+    roleSettings: [],
+    inboxColumnMigrated: true,
+    matrixStages: defaultMatrixStages,
+    matrixStageOrder: [],
     criteria: DEFAULT_CRITERIA.map((c) => ({ ...c })),
     sprints: [
       {

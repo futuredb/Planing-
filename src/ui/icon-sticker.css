@@ -1,0 +1,78 @@
+.foil-button {
+  --foil-pale: color-mix(in srgb, var(--foil-base) 27%, white);
+  --foil-pearl: color-mix(in srgb, var(--foil-pale) 80%, #dfb4ff);
+  --foil-shadow: color-mix(in srgb, var(--foil-base) 70%, #332c4b);
+  --foil-ink: color-mix(in srgb, var(--foil-base) 24%, #172027);
+}
+.icon-sticker {
+  --foil-base: var(--goal-light);
+  position: relative;
+  perspective: 440px;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  inline-size: 58px;
+  block-size: 58px;
+  flex: none;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: transparent;
+  touch-action: manipulation;
+}
+
+.icon-sticker-spin { position: relative; display: block; width: 100%; height: 100%; }
+.icon-sticker .icon-sticker-spin { pointer-events: none; }
+.icon-sticker[aria-pressed="true"] .icon-sticker-check { visibility: var(--check-visibility, visible); }
+.icon-sticker-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: perspective(320px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) rotate(-6deg);
+}
+.icon-sticker-relief { mix-blend-mode: screen; pointer-events: none; }
+.brand.foil-button {
+  --foil-base: var(--sber-green);
+  --foil-pearl: color-mix(in srgb, var(--foil-base) 27%, var(--brand-lime-highlight));
+}
+.brand-mark .icon-sticker-art {
+  transform: none;
+}
+/* On Retina, WebKit can paint a filtered, tilted SVG at half size during a turn. */
+.icon-sticker, .brand-mark .icon-sticker-art {
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 28%));
+}
+.icon-sticker-sheen { opacity: .38; }
+.icon-sticker-sparks { opacity: .4; }
+.icon-sticker-check {
+  visibility: hidden;
+  --seal-shadow: color-mix(in srgb, var(--sber-green) 38%, #122a19);
+  --seal-rim: color-mix(in srgb, var(--sber-green) 22%, white);
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inset: 5px 3px auto auto;
+  inline-size: 16px;
+  block-size: 16px;
+  border: 1px solid var(--seal-shadow);
+  border-radius: 50%;
+  color: var(--seal-shadow);
+  background:
+    radial-gradient(ellipse at 29% 14%, rgb(255 255 255 / 85%), transparent 34%),
+    linear-gradient(147deg, var(--seal-rim), var(--sber-green) 40%, var(--seal-rim) 62%, var(--sber-green));
+  box-shadow: inset 0 0 0 1px var(--seal-rim), 0 1px 1px rgb(0 0 0 / 28%);
+}
+.icon-sticker-check svg { stroke-width: 3.2; filter: drop-shadow(0 1px 0 rgb(255 255 255 / 48%)); }
+.foil-button:is(:hover, :focus-visible):enabled .icon-sticker-sheen { opacity: .88; }
+@media (prefers-reduced-motion: no-preference) {
+  .icon-sticker-art { transition: transform 110ms ease-out; }
+  .icon-sticker-sheen { transition: opacity 140ms ease; }
+  .foil-button:is(:hover, :focus-visible):enabled .icon-sticker-sparks { animation: sticker-glitter 1.45s ease-in-out infinite alternate; }
+  @keyframes sticker-glitter { from { opacity: .22; } to { opacity: 1; } }
+}
+@media (forced-colors: active) {
+  .icon-sticker, .brand-mark .icon-sticker-art { filter: none; }
+  .icon-sticker-art use { fill: ButtonText; stroke: Canvas; }
+  .icon-sticker-art g[clip-path], .icon-sticker-relief { display: none; }
+  .icon-sticker-check { color: ButtonText; background: ButtonFace; border-color: ButtonText; }
+  .icon-sticker-check svg { filter: none; }
+}

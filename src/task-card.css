@@ -1,0 +1,155 @@
+.task-card {
+  --card-avatar-size: 26px;
+  cursor: pointer;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--radius-menu-item);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+  transform: none;
+}
+
+.task-card .task-card-top {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.task-card .face.card { border: 0; }
+
+.task-card .task-title-line {
+  align-self: start;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.task-card .task-title-line .task-title {
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+
+.task-card .task-preview { margin-block-start: 8px; }
+
+.task-card .task-number, .list-subject .task-number { cursor: pointer; user-select: text; }
+
+.task-card .task-card-bottom .task-number {
+  font-size: 12px;
+  font-weight: 550;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  color: light-dark(var(--muted), color-mix(in srgb, var(--ink) 60%, var(--surface-card)));
+  white-space: nowrap;
+  overflow: clip;
+}
+
+.task-title { overflow: clip; }
+.task-title-text {
+  display: block;
+  width: max-content;
+  max-width: var(--title-limit, 100%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transform: translateX(calc(var(--title-reveal, 0) * var(--title-end, 0px)));
+  transition: transform calc(var(--title-reveal, 0) * var(--title-duration, 0s)) linear;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .task-card:has(.task-number:hover) .task-title,
+  .task-card .task-title:hover,
+  .list-subject-title:hover > .task-title { --title-limit: none; --title-reveal: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task-title:focus-visible { --title-limit: none; --title-reveal: 1; }
+}
+
+.task-card .task-card-bottom {
+  flex-wrap: wrap;
+  min-height: 26px;
+  gap: 4px 8px;
+  margin-top: 10px;
+}
+.task-card .task-preview + .task-card-bottom { margin-top: 6px; }
+.task-card .task-people { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.task-card .owner-chip { gap: 8px; font-size: 13px; font-weight: 500; }
+.task-card .unassigned { font-size: 13px; }
+.task-card .agent-badge { border: 0; background: transparent; color: var(--muted-strong); padding: 0; }
+.task-card .agent-badge svg { color: inherit; }
+.task-card .reaction-wrap { margin-left: auto; }
+.task-card .reaction-list {
+  width: fit-content;
+  margin-inline-start: auto;
+  gap: 0;
+  overflow: clip;
+  border-radius: var(--radius-control);
+  background: light-dark(transparent, var(--surface-strong));
+  outline: 1px solid light-dark(var(--task-control-stroke), transparent);
+  outline-offset: -1px;
+}
+.task-card .reaction-chips-measure { gap: 0; margin-inline-end: 0; }
+.task-card .reaction-wrap.compact :is(.reaction-chip, .reaction-add) {
+  padding-inline: 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.task-card .reaction-wrap.compact .reaction-chip.mine {
+  --reaction-tint: light-dark(var(--sber-green), var(--accent));
+  background: color-mix(in srgb, var(--reaction-tint) 18%, var(--surface));
+}
+.task-card .reaction-list button:focus-visible { outline-offset: -2px; }
+.task-card:has(.reaction-popover) { z-index: 21; }
+
+@media (hover: hover) {
+  .task-card .reaction-wrap.compact :is(.reaction-chip, .reaction-add):hover {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--ink);
+  }
+  .task-card .reaction-wrap.compact .reaction-chip.mine:hover { background: color-mix(in srgb, var(--reaction-tint) 25%, var(--surface)); }
+}
+
+button.assignee-trigger {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  flex: none; border: 0; border-radius: 50%; background: transparent; cursor: pointer;
+}
+.assignee-trigger:focus-visible { outline: var(--control-focus-outline); }
+.assignee-trigger:hover, .assignee-trigger:has(+ :popover-open) { background: var(--hover-fill); }
+.task-title-line > .assignee-trigger {
+  position: relative;
+  width: var(--card-avatar-size);
+  height: var(--card-avatar-size);
+  background: transparent;
+}
+.task-title-line > .assignee-trigger > .face { width: 100%; height: 100%; }
+.assignee-menu[popover] {
+  position: fixed; inset: auto; position-area: bottom span-right;
+  justify-self: start; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, --menu-below, --menu-above;
+  margin: 4px 0; padding: 4px; width: max-content; min-width: 150px;
+  max-width: calc(100vw - 16px); max-height: min(270px, 45dvh); overflow: auto;
+  border: 1px solid var(--workspace-stroke); border-radius: var(--radius-control);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-popover);
+}
+.assignee-menu button {
+  width: 100%; display: flex; gap: 8px; align-items: center; padding: 5px 8px;
+  background: transparent; border-radius: var(--radius-menu-item); color: inherit;
+  text-align: left; font-size: 13px; min-height: 34px;
+}
+.assignee-menu button:is(:hover, :focus-visible) { background: var(--hover-fill); }
+.assignee-menu .face.card, .assignee-menu button > span[aria-hidden] {
+  display: block; flex: 0 0 22px; width: 22px; height: 22px;
+}
+.assignee-menu button > .lucide { margin-inline-start: auto; }
+@media (pointer: coarse) {
+  .backlog-table-wrap .assignee-trigger, .assignee-menu button { min-width: 44px; min-height: 44px; }
+  /* Extend the touch target into the card padding, clear of the adjacent title. */
+  .task-title-line > .assignee-trigger::before {
+    content: '';
+    position: absolute;
+    inset: -14px -4px -4px -14px;
+  }
+}

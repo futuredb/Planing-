@@ -2,6 +2,25 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        const preference = localStorage.getItem('funban-theme')
+        if (preference === 'light' || preference === 'dark') {
+          document.documentElement.dataset.theme = preference
+        }
+        if (localStorage.getItem('funban-font') === 'open-runde') {
+          document.documentElement.dataset.font = 'open-runde'
+        }
+      } catch {
+        // Use the default appearance if storage is unavailable.
+      }
+    </script>
+    <style>
+      html { color-scheme: light dark; background: light-dark(#f6f6f6, #080809); }
+      html[data-theme="light"] { color-scheme: light; }
+      html[data-theme="dark"] { color-scheme: dark; }
+    </style>
     <link rel="icon" type="image/png" href="/funban-logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Funban</title>

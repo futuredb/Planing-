@@ -2,27 +2,12 @@ import type { DragEvent } from 'react'
 import { beginDetach, markDropConsumed } from './detach'
 import type { PlacedSticker } from './types'
 
-export const STICKERS = [
-  { id: 'heart', label: 'сердце', src: '/stickers/heart.svg' },
-  { id: 'star', label: 'звезда', src: '/stickers/star.svg' },
-  { id: 'money', label: 'деньги', src: '/stickers/money.svg' },
-  { id: 'question', label: 'вопрос', src: '/stickers/question.svg' },
-  { id: 'lightning', label: 'молния', src: '/stickers/lightning.svg' },
-  { id: 'cry', label: 'плачет', src: '/stickers/cry.svg' },
-  { id: 'fire', label: 'огонь', src: '/stickers/fire.svg' },
-  { id: 'sleep', label: 'спит', src: '/stickers/sleep.svg' },
-  { id: 'up', label: 'палец вверх', src: '/stickers/up.svg' },
-  { id: 'down', label: 'палец вниз', src: '/stickers/down.svg' },
-] as const
+import { catalogSticker, type StickerId } from './reaction-catalog'
 
-export type StickerId = (typeof STICKERS)[number]['id']
+export { STICKERS, type StickerId } from './reaction-catalog'
 
 const STICKER_MIME = 'text/x-sticker'
 const PLACED_MIME = 'text/x-sticker-placed'
-
-export function stickerById(id: StickerId) {
-  return STICKERS.find((s) => s.id === id)!
-}
 
 export function startStickerDrag(event: DragEvent, id: StickerId) {
   event.dataTransfer.setData(STICKER_MIME, id)
@@ -139,7 +124,7 @@ export function stickerDropBind(
     },
     onDrop: (event: DragEvent) => {
       const sticker = readStickerDrop(event)
-      if (!sticker || !STICKERS.some((s) => s.id === sticker)) return
+      if (!sticker || !catalogSticker(sticker)) return
       event.preventDefault()
       event.stopPropagation()
       event.currentTarget.classList.remove('item-drop-over')

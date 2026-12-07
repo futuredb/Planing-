@@ -1,0 +1,145 @@
+.assignee-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 4px 6px;
+}
+
+@media (max-width: 767px) {
+  .assignee-filters {
+    --filter-height: 36px;
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .assignee-filters > .assignee-chip {
+    flex: none;
+    max-width: none;
+    padding-inline: 6px;
+    white-space: nowrap;
+  }
+  .assignee-filters > .assignee-filter-all { padding-inline: 14px; }
+  .assignee-filters > .assignee-chip:focus-visible { outline-offset: -2px; }
+
+  .assignee-dock { position: relative; }
+  .assignee-dock-trigger:has(.assignee-dock-faces) { background: var(--surface); }
+  .assignee-dock-faces {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .assignee-dock-faces .face {
+    flex: none;
+    width: 27px;
+    height: 27px;
+    border: 2px solid var(--surface);
+  }
+  .assignee-dock-faces .face:only-child { width: 34px; height: 34px; }
+  .assignee-dock-faces .face + .face { margin-inline-start: -8px; }
+  .assignee-dock-count {
+    position: absolute;
+    inset-inline-end: -4px;
+    inset-block-end: -7px;
+    min-width: 20px;
+    padding-inline: 3px;
+    border: 1px solid var(--surface);
+    border-radius: 999px;
+    background: var(--surface-strong);
+    color: var(--ink);
+    font-size: .625rem;
+    font-weight: 650;
+    line-height: 14px;
+    text-align: center;
+  }
+  .assignee-filter-panel.tool-panel {
+    inset: auto 0 calc(100% + 8px) auto;
+    display: flex;
+    flex-direction: column;
+    width: min(260px, calc(100vw - 24px));
+    max-height: min(400px, calc(100dvh - var(--mobile-nav-height) - 8px));
+    overflow: hidden;
+  }
+  .assignee-filter-panel > h2 { margin: 8px 10px 6px; }
+  .assignee-filter-panel .assignee-filters {
+    display: grid;
+    gap: 2px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .assignee-filter-panel .assignee-filters > .assignee-chip {
+    min-height: 44px;
+    justify-content: flex-start;
+    padding-inline: 10px;
+    white-space: normal;
+  }
+  .assignee-filter-check { flex: none; margin-inline-start: auto; }
+  .assignee-filter-panel:has([draggable="true"]:active) { pointer-events: none; }
+  .assignee-filter-panel [draggable="true"]:active { pointer-events: auto; }
+  .item-drag-active .assignee-filter-panel { opacity: 0; pointer-events: none; }
+}
+
+.assignee-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--filter-height, 30px);
+  min-width: var(--filter-height, 30px);
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: var(--radius-menu-item);
+  background: transparent;
+  color: var(--muted-strong);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.assignee-chip .face {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  border: 0;
+}
+
+.assignee-chip[aria-pressed="true"] {
+  background: var(--surface-strong);
+  color: var(--ink);
+}
+button.assignee-chip[draggable="true"] { cursor: grab; user-select: none; }
+button.assignee-chip[draggable="true"]:active { cursor: grabbing; }
+
+/* Give the native drag snapshot its own clipped layer with transparent corners. */
+.member-drag-preview:is(.assignee-chip, .face, .owner-chip) {
+  position: fixed;
+  z-index: 1000;
+  margin: 0;
+  pointer-events: none;
+  appearance: none;
+  border-radius: 999px;
+  clip-path: inset(0 round 999px);
+  transform: translateZ(0);
+  background: var(--surface-strong);
+  color: var(--ink);
+}
+
+@media (hover: hover) {
+  .assignee-chip:not([aria-pressed="true"]):hover { color: var(--ink); background: light-dark(var(--hover-fill), var(--surface-card)); }
+}
+
+@media (forced-colors: active) {
+  .assignee-chip[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .assignee-chip[aria-pressed="true"] .week-role-icon { color: inherit; }
+  .assignee-chip[aria-pressed="true"]:focus-visible { outline-color: Highlight; }
+}
+
+.unknown-face { color: var(--muted); }
+.owner-chip.unassigned[draggable] { cursor: grab; }

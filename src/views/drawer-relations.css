@@ -1,0 +1,110 @@
+.drawer-relations {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+
+  scroll-margin-block: var(--drawer-inset);
+}
+.drawer-relations h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+.drawer-relations h2 span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.relations-head, .relation-card, .relation-open, .relation-meta {
+  display: flex;
+  align-items: center;
+}
+.relations-head { justify-content: space-between; gap: 8px; }
+.relation-add, .relation-remove {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: var(--menu-item-radius);
+  background: transparent;
+  color: var(--muted);
+}
+.relation-list { display: grid; min-width: 0; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.relation-card { min-width: 0; }
+.relation-open {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  gap: 8px;
+  padding: 4px;
+  border-radius: var(--menu-item-radius);
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+}
+.relation-meta { flex: none; gap: 4px; color: var(--muted); font-size: 12px; }
+.relation-meta .task-number { color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+.relation-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.relation-list button:focus-visible { outline-offset: -2px; }
+.relation-composer { display: grid; min-width: 0; gap: 8px; }
+.relation-composer > label { margin-top: 4px; color: var(--muted-strong); font-size: 13px; font-weight: 500; }
+.relation-choices {
+  display: grid;
+  align-content: start;
+  max-height: min(250px, 33dvh);
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+}
+.relation-choices > button {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-menu-item);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.relation-choice-number { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.relation-choices > button:focus-visible { background: var(--surface-strong); outline-offset: -2px; }
+.relation-no-choices { padding-block: 4px; color: var(--muted); font-size: 13px; }
+.relation-composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.relation-composer-actions .text-button { margin-inline-start: auto; padding: 6px; color: var(--muted-strong); font-size: 13px; }
+.task-page .relation-composer-actions button:disabled { background: var(--surface-strong); color: var(--muted); box-shadow: none; }
+
+@media (hover: hover) {
+  .relation-add:hover, .relation-open:hover, .relation-remove:hover, .relation-choices > button:hover { background: var(--surface-strong); color: var(--ink); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .relation-card:not(:hover):not(:focus-within) .relation-remove { opacity: 0; }
+}
+@media (pointer: coarse) {
+  .relation-add, .relation-remove { width: 44px; height: 44px; }
+  .relation-open { min-height: 44px; }
+  .relation-composer-actions .text-button, .relation-choices > button { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  .relation-open, .relation-add { border: 1px solid ButtonText; }
+}

@@ -1,0 +1,26 @@
+.compact-priority-picker[popover] { width: min(292px, calc(100vw - 16px)); padding: 4px 10px; white-space: normal; text-align: start; }
+.compact-priority-picker:popover-open {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(84px, 1fr) minmax(4ch, max-content) max-content;
+  column-gap: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.compact-priority-picker .score-control {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  grid-template-areas: "criterion range value value";
+  align-items: center;
+  min-height: var(--menu-row-height);
+  padding-block: 4px;
+  font-size: 13px;
+}
+.compact-priority-picker .score-control > label { grid-area: criterion; overflow-wrap: anywhere; }
+.compact-priority-picker .score-slider { --thumb-size: 14px; --rail-inset: 3px; }
+.compact-priority-picker .score-slider input[type="range"] { height: var(--menu-row-height); top: 50%; translate: 0 -50%; }
+.compact-priority-picker .score-reading { display: grid; grid-template-columns: subgrid; align-items: baseline; }
+.compact-priority-picker .score-reading output { font-size: inherit; }
+.compact-priority-picker .score-reading > span { text-align: start; }
+
+.compact-score-empty { grid-column: 1 / -1; padding-block: 5px; color: var(--muted); }

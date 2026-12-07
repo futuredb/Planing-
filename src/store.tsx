@@ -1,3 +1,5 @@
+import { Modal } from './ui/Modal'
+import { Notification } from './ui/Notifications'
 import {
   useCallback,
   useEffect,
@@ -7,14 +9,35 @@ import {
   type ReactNode,
 } from 'react'
 import { mondayOf, nextMonday, shiftMonday, uid } from './dates'
-import { itemScore, loadRemoteIfNewer, loadState, moveItemRemote, saveState } from './storage'
+import { boardPayload, itemScore, loadRemoteIfNewer, loadState, moveItemRemote, saveState } from './storage'
+import { MAX_STATE_REQUEST_BYTES } from '../state-transport.mjs'
 import { portalLoginUrl } from './portal-session'
-import type { AppState, Attachment, Criterion, Item, Lane } from './types'
+import type { AppState, Attachment, Criterion, GoalDetails, Item, Lane, Member, SprintLane } from './types'
+import { changeGoalText, toggleGoal } from './sprint-goals'
+import { defaultMatrixStages, orderedMatrixStages, unplacedStage, withUnassignedStage, type MatrixStage } from './matrix-stages'
+import { isSprintLane, placeSprintCard } from './sprint-order'
+import { placeMatrixCard } from './matrix-order'
 import type { StickerId } from './stickers'
-import { preserveRoles, rollRoles } from './roles'
+import { preserveRoles, roleCatalog, rollRoles, upsertRoleSetting, type RoleMap, type RoleSetting, type WeekRole } from './roles'
 import { conflictDetails, mergeBoards } from './merge-state'
 import { clearDraft, readDraft, saveDraft } from './draft-storage'
+import { goToWeek, useRouteWeek } from './board-route'
 import { StoreContext } from './store-context'
+
+export type NewTaskInput = {
+  title: string
+  body: string
+  attachments: Attachment[]
+  stage?: MatrixStage['id']
+  lane?: Lane
+  assigneeId?: Item['assigneeId']
+  scores?: Item['scores']
+  relatedIds?: Item['relatedIds']
+}
+
+export type NewMemberInput = Pick<Member, 'name' | 'avatar'> & {
+  role?: string | Omit<RoleSetting, 'id'>
+}
 
 export type Store = {
   state: AppState
@@ -23,21 +46,20 @@ export type Store = {
   retrySave: () => void
   weekId: string
   liveWeek: boolean
-  shiftWeek: (dir: -1 | 1) => void
+  shiftWeek: (dir: -1 | 1, options?: { keepSearch?: boolean }) => void
   goThisWeek: () => void
+  addMember: (input: NewMemberInput) => string
   patchMember: (id: string, patch: { name?: string; role?: string; avatar?: string }) => void
   assignItem: (itemId: string, memberId: string | null, fromItemId?: string | null) => void
-  setGoal: (text: string) => void
-  toggleGoalClosed: () => void
-  addIdea: (input: {
-    title: string
-    body: string
-    attachments: Attachment[]
-  }) => void
-  updateItem: (id: string, patch: Partial<Item>) => void
+  setGoalResult: (index: number, text: string, details?: GoalDetails) => void
+  toggleGoalClosed: (index: number) => void
+  addTask: (input: NewTaskInput) => string | null
+  updateItem: (id: string, patch: Partial<Item> | ((item: Item) => Partial<Item>)) => void
   removeItem: (id: string) => void
   moveItem: (id: string, lane: Lane, sprintId?: string | null) => void
-  pullToSprint: (id: string) => void
+  placeCard: (id: string, lane: SprintLane, beforeId?: string | null) => void
+  placeMatrixCard: (id: string, lane: MatrixStage['id'], beforeId?: string | null) => void
+  pullToSprint: (id: string, sprintId?: string) => void
   carryOver: (id: string) => void
   decompose: (id: string, titles: string[]) => void
   linkTasks: (id: string, titles: string[]) => void
@@ -45,10 +67,16 @@ export type Store = {
   unlinkTask: (id: string, otherId: string) => void
   setScore: (itemId: string, criterionId: string, value: number | null) => void
   addComment: (itemId: string, text: string) => void
-  addCriterion: () => void
+  addMatrixStage: (stage: MatrixStage) => void
+  editMatrixStage: (id: MatrixStage['id'], patch: Partial<Omit<MatrixStage, 'id'>>) => void
+  removeMatrixStage: (id: MatrixStage['id']) => void
+  moveMatrixStage: (id: MatrixStage['id'], before: MatrixStage['id'] | null) => void
+  addCriterion: (values: Pick<Criterion, 'id' | 'name' | 'max' | 'step'>) => void
   updateCriterion: (id: string, patch: Partial<Criterion>) => void
   removeCriterion: (id: string) => void
   closeSprint: () => void
+  rolesCatalog: WeekRole[]
+  saveWeekRole: (memberId: string, setting: RoleSetting) => void
   rollWeekRoles: () => void
   stickSticker: (
     itemId: string,
@@ -57,7 +85,7 @@ export type Store = {
     from?: { itemId: string; placedId: string; rot: number; scale: number },
   ) => void
   peelSticker: (itemId: string, placedId: string) => void
-  toggleReaction: (itemId: string, sticker: StickerId) => void
+  toggleReaction: (itemId: string, sticker: StickerId, mode?: 'add') => void
   scoreOf: (item: Item) => number | null
 }
 
@@ -94,6 +122,10 @@ class MoveTracker {
     this.queues.set(id, run)
     void run.finally(() => { if (this.queues.get(id) === run) this.queues.delete(id) }).catch(() => {})
     return run
+  }
+
+  waitForWrites() {
+    return Promise.allSettled(this.queues.values())
   }
 
   track(id: string, lane: Lane, sprintId?: string | null) {
@@ -159,7 +191,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saveInFlight = useRef(false)
   const retryCount = useRef(0)
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const conflictButton = useRef<HTMLButtonElement>(null)
   const latestState = useRef<AppState | null>(null)
   const serverBase = useRef<AppState | null>(null)
   const skipSaveVersion = useRef<number | null>(null)
@@ -184,7 +215,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setMe(next.currentMemberId)
       if (draft?.base && draft.state) {
         pendingDeletedRoots.current = new Set(draft.deletedRoots ?? [])
-        const local = { ...draft.state, currentMemberId: next.currentMemberId }
+        const remoteStages = next.matrixStages ?? defaultMatrixStages
+        const local = { ...draft.state, currentMemberId: next.currentMemberId,
+          matrixStages: withUnassignedStage(draft.state.matrixStages ?? remoteStages, unplacedStage(remoteStages)) }
         const merged = mergeBoards(draft.base, local, next)
         fullSavePending.current = true
         fullSaveSequence.current += 1
@@ -205,8 +238,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [loadAttempt])
 
   useEffect(() => { latestState.current = state }, [state])
-
-  useEffect(() => { if (syncConflict) conflictButton.current?.focus() }, [syncConflict])
 
   useEffect(() => {
     if (state && (fullSavePending.current || moveTracker.pending.size) && serverBase.current) saveDraft({ base: serverBase.current, state, deletedRoots: [...pendingDeletedRoots.current] })
@@ -234,7 +265,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => {
       const submittedAt = state.updatedAt
       const submittedSequence = fullSaveSequence.current
-      const base = serverBase.current
       const submittedMoves = new Map(
         [...moveTracker.pending].filter(([itemId, move]) =>
           moveMatches(state.items.find((item) => item.id === itemId), move),
@@ -245,6 +275,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       void (async () => {
         let shouldRetry = false
         try {
+          // An earlier status request must finish before saving a newer card placement.
+          await moveTracker.waitForWrites()
+          const base = serverBase.current
           const result = await saveState(state, remoteVersion.current, [...pendingDeletedRoots.current])
           if (!result) {
             setSyncStatus('retry')
@@ -375,8 +408,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         moveTracker.acknowledge(id, sequence)
         if (!fullSavePending.current && !moveTracker.pending.size) setSyncStatus('saved')
         const remote = await loadRemoteIfNewer(-1)
-        if (!remote || fullSavePending.current) return
-        if (Number(remote.updatedAt) < remoteVersion.current) return
+        if (!remote || Number(remote.updatedAt) < remoteVersion.current) return
+        if (fullSavePending.current) {
+          // Rebase our confirmed move only. Other server edits still participate in the three-way merge.
+          const confirmed = remote.items.find(item => item.id === id)
+          const base = serverBase.current
+          if (base && confirmed?.lane === lane && (sprintId === undefined || sprintId === confirmed.sprintId)) {
+            serverBase.current = {
+              ...base,
+              items: base.items.map(item => item.id === id
+                ? { ...item, lane, sprintId: confirmed.sprintId, archivedAt: confirmed.archivedAt }
+                : item),
+            }
+          }
+          return
+        }
         remoteVersion.current = Math.max(remoteVersion.current, Number(remote.updatedAt) || 0)
         serverBase.current = remote
         moveTracker.clearApplied(remote)
@@ -390,22 +436,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [moveTracker],
   )
 
-  const [weekId, setWeekId] = useState(mondayOf)
+  const weekId = useRouteWeek()
+  const placeCard = useCallback((id: string, lane: SprintLane, beforeId: string | null = null) => {
+    moveTracker.pending.delete(id)
+    mutate(board => placeSprintCard(board, weekId, id, lane, beforeId))
+  }, [weekId, moveTracker, mutate])
   const liveWeek = weekId === mondayOf()
 
   const api = useMemo<Store | null>(() => {
     if (!state || !me) return null
-    const memberIds = state.members.map((member) => member.id)
-    const sprintRoles = state.sprints.find((sprint) => sprint.id === weekId)?.roles
-    const rolesForWeek = preserveRoles(
-      sprintRoles && Object.keys(sprintRoles).length
-        ? sprintRoles
-        : liveWeek && Object.keys(state.roles ?? {}).length
-          ? state.roles
-          : {},
-      memberIds,
-    )
-    const view: AppState = { ...state, currentMemberId: me, roles: rolesForWeek }
+    const rolesForWeek = (board: AppState) => {
+      const weekly = board.sprints.find(sprint => sprint.id === weekId)?.roles
+      const assigned = weekly && Object.keys(weekly).length ? weekly : liveWeek ? board.roles : undefined
+      return preserveRoles(assigned, board.members.map(member => member.id))
+    }
+    const rolesCatalog = roleCatalog(state.roleSettings)
+    const view: AppState = { ...state, currentMemberId: me, roles: rolesForWeek(state) }
 
     const withWeek = (prev: AppState, id: string) => {
       if (prev.sprints.some((s) => s.id === id)) return prev
@@ -426,6 +472,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     const ensureNext = (prev: AppState) => withWeek(prev, nextMonday(weekId))
 
+    const withWeekRoles = (board: AppState, roles: RoleMap) => {
+      const next = withWeek(board, weekId)
+      return {
+        ...next,
+        roles: liveWeek ? roles : next.roles,
+        sprints: next.sprints.map(sprint => sprint.id === weekId ? { ...sprint, roles } : sprint),
+      }
+    }
+
     return {
       state: view,
       syncStatus,
@@ -433,15 +488,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       retrySave: () => { setSyncError(null); setSyncStatus('saving'); setRetryTick((tick) => tick + 1) },
       weekId,
       liveWeek,
-      shiftWeek: (dir) => {
+      shiftWeek: (dir, options) => {
         const next = shiftMonday(weekId, dir)
-        setWeekId(next)
+        goToWeek(next, options)
         if (!state.sprints.some((sprint) => sprint.id === next)) mutate((prev) => withWeek(prev, next))
       },
       goThisWeek: () => {
         const now = mondayOf()
-        setWeekId(now)
+        goToWeek(now)
         if (!state.sprints.some((sprint) => sprint.id === now)) mutate((prev) => withWeek(prev, now))
+      },
+      addMember: ({ name, avatar, role }) => {
+        const id = uid()
+        const newRole = role && typeof role !== 'string' ? { ...role, id: uid() } : undefined
+        const roleId = newRole?.id ?? (typeof role === 'string' ? role : undefined)
+        mutate((board) => {
+          const next = { ...board, members: [...board.members, { id, name, avatar, role: '' }] }
+          if (!roleId) return next
+          const assigned = rolesForWeek(board)
+          if (Object.values(assigned).includes(roleId)) return next
+          if (!newRole && !roleCatalog(board.roleSettings).some(entry => entry.id === roleId)) return next
+          return {
+            ...withWeekRoles(next, { ...assigned, [id]: roleId }),
+            roleSettings: newRole ? upsertRoleSetting(board.roleSettings, newRole) : board.roleSettings,
+          }
+        })
+        return id
       },
       patchMember: (id, patch) =>
         mutate((s) => ({
@@ -459,45 +531,63 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             return it
           }),
         })),
-      setGoal: (text) =>
+      setGoalResult: (index, text, details) =>
         mutate((s) => ({
           ...s,
-          sprints: s.sprints.map((sp) => (sp.id === weekId ? { ...sp, goal: text } : sp)),
+          sprints: s.sprints.map(sp => sp.id === weekId ? changeGoalText(sp, index, text, details) : sp),
         })),
-      toggleGoalClosed: () =>
+      toggleGoalClosed: (index) =>
         mutate((s) => ({
           ...s,
-          sprints: s.sprints.map((sp) =>
-            sp.id === weekId ? { ...sp, goalClosed: !sp.goalClosed } : sp,
-          ),
+          sprints: s.sprints.map(sp => sp.id === weekId ? toggleGoal(sp, index) : sp),
         })),
-      addIdea: ({ title, body, attachments }) =>
-        mutate((s) => ({
-          ...s,
-          items: [
-            {
-              id: uid(),
-              title: title.trim() || 'Без названия',
-              body,
-              lane: 'inbox',
-              sprintId: null,
-              parentId: null,
-              assigneeId: null,
-              authorId: me,
-              scores: {},
-              attachments,
-              stickers: [],
-              relatedIds: [],
-              createdAt: Date.now(),
-              archivedAt: null,
-            },
-            ...s.items,
-          ],
-        })),
+      addTask: ({
+        title, body, attachments, stage = 'inbox', lane = stage === 'inbox' ? 'inbox' : 'backlog',
+        assigneeId = null, scores = {}, relatedIds = [],
+      }) => {
+        const id = uid()
+        const bucket = lane === 'backlog' && stage !== 'inbox' && stage !== 'unassigned' ? stage : null
+        const sprintId = isSprintLane(lane) ? weekId : null
+        const createdAt = Date.now()
+        const item: Item = {
+          id,
+          title: title.trim() || 'Без названия',
+          body,
+          lane,
+          matrixBucket: bucket,
+          ...(bucket && { placedWithoutScore: true }),
+          sprintId,
+          parentId: null,
+          assigneeId,
+          authorId: me,
+          scores,
+          attachments,
+          stickers: [],
+          relatedIds: [],
+          createdAt,
+          archivedAt: lane === 'archive' ? createdAt : null,
+        }
+        const requestedLinks = new Set(relatedIds)
+        const prepend = (board: AppState) => {
+          const next = sprintId ? withWeek(board, sprintId) : board
+          if (!requestedLinks.size) return { ...next, items: [item, ...next.items] }
+          const links = new Set(next.items.filter(task => requestedLinks.has(task.id)).map(task => task.id))
+          return {
+            ...next,
+            items: [
+              { ...item, relatedIds: [...links] },
+              ...next.items.map(task => links.has(task.id) ? { ...task, relatedIds: [...(task.relatedIds ?? []), id] } : task),
+            ],
+          }
+        }
+        if (new Blob([boardPayload(prepend(state))]).size > MAX_STATE_REQUEST_BYTES) return null
+        mutate(prepend)
+        return id
+      },
       updateItem: (id, patch) =>
         mutate((s) => ({
           ...s,
-          items: s.items.map((it) => (it.id === id ? { ...it, ...patch } : it)),
+          items: s.items.map(it => it.id === id ? { ...it, ...(typeof patch === 'function' ? patch(it) : patch) } : it),
         })),
       removeItem: (id) => {
         pendingDeletedRoots.current.add(id)
@@ -518,6 +608,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
         })
       },
+      placeCard,
+      placeMatrixCard: (id, lane, beforeId) => {
+        moveTracker.pending.delete(id)
+        mutate(board => placeMatrixCard(board, id, lane, beforeId))
+      },
       moveItem: (id, lane, sprintId) => {
         const move = moveTracker.track(id, lane, sprintId)
         const atomicOnly = mutateMove((s) => ({
@@ -535,15 +630,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }))
         persistMove(id, lane, sprintId, move.sequence, atomicOnly)
       },
-      pullToSprint: (id) => {
-        const move = moveTracker.track(id, 'todo', weekId)
+      pullToSprint: (id, sprintId = weekId) => {
+        const move = moveTracker.track(id, 'todo', sprintId)
         const atomicOnly = mutateMove((s) => ({
           ...s,
           items: s.items.map((it) =>
-            it.id === id ? { ...it, lane: 'todo', sprintId: weekId, archivedAt: null } : it,
+            it.id === id ? { ...it, lane: 'todo', sprintId, archivedAt: null } : it,
           ),
         }))
-        persistMove(id, 'todo', weekId, move.sequence, atomicOnly)
+        persistMove(id, 'todo', sprintId, move.sequence, atomicOnly)
       },
       carryOver: (id) => {
         const next = nextMonday(weekId)
@@ -665,9 +760,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           items: s.items.map((it) => {
             if (it.id !== itemId) return it
             const scores = { ...it.scores }
-            if (value == null) delete scores[criterionId]
+            if (value == null || value === 0) delete scores[criterionId]
             else scores[criterionId] = value
-            return { ...it, scores }
+            return { ...it, scores, priorityScore: undefined }
           }),
         })),
       addComment: (itemId, text) =>
@@ -684,22 +779,50 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             },
           ],
         })),
-      addCriterion: () =>
+      addMatrixStage: stage => mutate(board => ({
+        ...board, matrixStages: [...(board.matrixStages ?? defaultMatrixStages), stage],
+      })),
+      editMatrixStage: (id, patch) => mutate(board => ({
+        ...board, matrixStages: (board.matrixStages ?? defaultMatrixStages).map(stage => stage.id === id ? { ...stage, ...patch } : stage),
+      })),
+      removeMatrixStage: id => {
+        if (id === 'unassigned') return
+        mutate(board => {
+          const matrixCardOrder = { ...board.matrixCardOrder }
+          delete matrixCardOrder[id]
+          return {
+            ...board,
+            matrixStages: (board.matrixStages ?? defaultMatrixStages).filter(stage => stage.id !== id),
+            matrixStageOrder: board.matrixStageOrder?.filter(key => key !== id),
+            matrixCardOrder,
+            items: board.items.map(item => {
+              if (id === 'inbox' && item.lane === 'inbox') return { ...item, lane: 'backlog', matrixBucket: null }
+              return item.matrixBucket === id ? { ...item, matrixBucket: null } : item
+            }),
+          }
+        })
+      },
+      moveMatrixStage: (id, before) => mutate(board => {
+        const order = orderedMatrixStages(board).map(stage => stage.id)
+        if (!order.includes(id) || id === before || (before !== null && !order.includes(before))) return board
+        const rest = order.filter(key => key !== id)
+        rest.splice(before === null ? rest.length : rest.indexOf(before), 0, id)
+        return { ...board, matrixStageOrder: rest }
+      }),
+      addCriterion: (values) => {
         mutate((s) => ({
           ...s,
           criteria: [
             ...s.criteria,
             {
-              id: uid(),
-              name: 'Новый критерий',
               weight: 1,
               invert: false,
               hint: '',
-              max: 3,
-              step: 0.5,
+              ...values,
             },
           ],
-        })),
+        }))
+      },
       updateCriterion: (id, patch) =>
         mutate((s) => ({
           ...s,
@@ -728,18 +851,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             }),
           }
         }),
-      rollWeekRoles: () =>
-        mutate((s) => {
-          const roles = rollRoles(s.members.map((member) => member.id))
-          const withCurrentWeek = withWeek(s, weekId)
+      rolesCatalog,
+      saveWeekRole: (memberId, setting) =>
+        mutate(board => {
+          const assigned = rolesForWeek(board)
+          const settings = board.roleSettings ?? []
+          const next = assigned[memberId] === setting.id
+            ? board
+            : withWeekRoles(board, { ...assigned, [memberId]: setting.id })
           return {
-            ...withCurrentWeek,
-            roles: liveWeek ? roles : withCurrentWeek.roles,
-            sprints: withCurrentWeek.sprints.map((sprint) =>
-              sprint.id === weekId ? { ...sprint, roles } : sprint,
-            ),
+            ...next,
+            roleSettings: upsertRoleSetting(settings, setting),
           }
         }),
+      rollWeekRoles: () =>
+        mutate(board => withWeekRoles(board, rollRoles(
+          board.members.map(member => member.id), roleCatalog(board.roleSettings),
+        ))),
       stickSticker: (itemId, sticker, place, from) =>
         mutate((s) => ({
           ...s,
@@ -774,28 +902,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               : it,
           ),
         })),
-      toggleReaction: (itemId, sticker) =>
-        mutate((s) => ({
-          ...s,
-          items: s.items.map((it) => {
-            if (it.id !== itemId) return it
-            const existing = (it.stickers ?? []).find(
-              (placed) => placed.sticker === sticker && placed.by === me,
-            )
-            return {
-              ...it,
-              stickers: existing
-                ? it.stickers.filter((placed) => placed.id !== existing.id)
-                : [
-                    ...(it.stickers ?? []),
-                    { id: uid(), sticker, by: me, x: 50, y: 50, rot: 0, scale: 1 },
-                  ],
-            }
-          }),
-        })),
+      toggleReaction: (itemId, sticker, mode) => {
+        const current = latestState.current?.items.find(item => item.id === itemId)
+        if (mode === 'add' && current?.stickers?.some(placed => placed.sticker === sticker && placed.by === me)) return
+        mutate((board) => {
+          const item = board.items.find(entry => entry.id === itemId)
+          if (!item) return board
+          const reactions = item.stickers ?? []
+          const existing = reactions.find(placed => placed.sticker === sticker && placed.by === me)
+          if (existing && mode === 'add') return board
+          const stickers = existing
+            ? reactions.filter(placed => placed.id !== existing.id)
+            : [...reactions, { id: uid(), sticker, by: me, x: 50, y: 50, rot: 0, scale: 1 }]
+          return { ...board, items: board.items.map(entry => entry === item ? { ...entry, stickers } : entry) }
+        })
+      },
       scoreOf: (item) => itemScore(item, view.criteria),
     }
-  }, [mutate, mutateMove, persistMove, state, me, weekId, liveWeek, moveTracker, syncStatus, syncError])
+  }, [mutate, mutateMove, persistMove, placeCard, state, me, weekId, liveWeek, moveTracker, syncStatus, syncError])
 
   if (authRequired) return <div className="boot"><div className="boot-message">
     <h1>Войдите в портал</h1>
@@ -803,9 +927,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     <a className="primary-button" href={portalLoginUrl}>Войти через портал</a>
   </div></div>
   if (loadError && !state) return <div className="boot"><div className="boot-message">
-    <h1>Не удалось загрузить доску</h1>
-    <p>Проверьте соединение и попробуйте снова.</p>
-    <button type="button" className="secondary-button" onClick={() => { setLoadError(false); setLoadAttempt((attempt) => attempt + 1) }}>Повторить</button>
+    <h1>Доска Funban</h1>
+    <Notification tone="error" message="Не удалось загрузить доску. Проверьте соединение."
+      action={{ label: 'Повторить', run: () => { setLoadError(false); setLoadAttempt(attempt => attempt + 1) } }} />
   </div></div>
   // Store callbacks touch synchronization refs only when invoked by an event.
   // oxlint-disable-next-line react/refs
@@ -828,20 +952,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   return <StoreContext.Provider value={api}>
     {children}
-    {syncConflict ? <div className="confirm-backdrop"><div className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="sync-conflict-title">
-      <h2 id="sync-conflict-title">Изменения пересеклись</h2>
-      <p>Кто-то изменил те же данные. Выберите, какую версию сохранить. Остальные изменения будут объединены.</p>
-      <div className="conflict-details">
-        {conflictDetails(syncConflict.base, syncConflict.local, syncConflict.remote).slice(0, 5).map((item) => <div key={item.path}>
-          <strong>{item.label}</strong>
-          <p><b>У вас:</b> {item.local}</p>
-          <p><b>У команды:</b> {item.remote}</p>
-        </div>)}
+    {syncStatus === 'retry' && <Notification message="Изменения ещё не сохранены. Повторяем подключение…" />}
+    {syncStatus === 'error' && <Notification tone="error" message="Не удалось сохранить изменения доски."
+      details={syncError && <p>{syncError}</p>} action={{ label: 'Повторить', run: api.retrySave }} />}
+    {syncConflict ? <Modal openOnMount className="conflict-dialog" role="alertdialog" aria-labelledby="sync-conflict-title"
+      onCancel={event => event.preventDefault()}>
+      <header className="modal-header"><h2 id="sync-conflict-title">Изменения пересеклись</h2></header>
+      <div className="modal-body">
+        <p className="modal-copy">Кто-то изменил те же данные. Выберите, какую версию сохранить. Остальные изменения будут объединены.</p>
+        <div className="conflict-details">
+          {conflictDetails(syncConflict.base, syncConflict.local, syncConflict.remote).slice(0, 5).map((item) => <div key={item.path}>
+            <strong>{item.label}</strong>
+            <p><b>У вас:</b> {item.local}</p>
+            <p><b>У команды:</b> {item.remote}</p>
+          </div>)}
+        </div>
       </div>
-      <div className="dialog-actions">
-        <button ref={conflictButton} type="button" className="secondary-button" onClick={() => resolveConflict('remote')}>Версия команды</button>
+      <footer className="modal-footer">
+        <button autoFocus type="button" className="secondary-button" onClick={() => resolveConflict('remote')}>Версия команды</button>
         <button type="button" className="primary-button" onClick={() => resolveConflict('local')}>Моя версия</button>
-      </div>
-    </div></div> : null}
+      </footer>
+    </Modal> : null}
   </StoreContext.Provider>
 }

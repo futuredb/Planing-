@@ -113,6 +113,7 @@
 .list-subject-title { display: inline-flex; min-width: 0; align-items: baseline; gap: 8px; }
 .list-subject-line .priority-review-countdown { flex: none; }
 .list-subject-line .task-number { flex: none; font-size: 12px; font-family: inherit; font-variant-numeric: tabular-nums; }
+.list-subject-title > .agent-badge { align-self: center; }
 .backlog-list-panel .backlog-title { min-width: 0; max-width: 100%; font-size: 14px; font-weight: 600; }
 .list-actions .reaction-list { flex-wrap: wrap; }
 .list-actions .reaction-add { width: 28px; min-height: 28px; }

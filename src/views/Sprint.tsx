@@ -224,7 +224,7 @@ function SprintCard({
       footer={<>
         <div className="task-people">
           <TaskNumber number={item.number} />
-          <AgentBadge item={item} compact />
+          <AgentBadge item={item} />
         </div>
         <ReactionBar item={item} compact escapeClipping collapseOverflow />
       </>}

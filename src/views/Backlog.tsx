@@ -499,8 +499,8 @@ export function Backlog({ onOpen, toolbar, searchField, searchToolbar, assigneeD
         footer={<>
           <div className="task-people matrix-card-meta">
             <TaskNumber number={item.number} />
+            <AgentBadge item={item} />
             {item.lane === 'inbox' && <InboxFileCount item={item} />}
-            <AgentBadge item={item} compact />
           </div>
           <ReactionBar item={item} collapseOverflow compact escapeClipping />
           {priorityScores(item)}
@@ -665,10 +665,10 @@ export function Backlog({ onOpen, toolbar, searchField, searchToolbar, assigneeD
                           <div className="list-subject-line">
                             <div className="list-subject-title">
                               {item.number != null && <TaskNumber number={item.number} />}
+                              <AgentBadge item={item} />
                               <TaskTitleButton title={item.title || 'Без названия'} className="backlog-title" onClick={() => onOpen(item.id)} />
                             </div>
                             {item.lane === 'inbox' && <InboxFileCount item={item} />}
-                            <AgentBadge item={item} compact />
                             {reviewLabel(item)}
                           </div>
                         </td>

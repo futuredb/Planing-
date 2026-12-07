@@ -220,7 +220,7 @@ export function TaskPage({ item, hidden, route, mobile, headerTools, actions, on
         <DrawerSaveStatus lane={item.lane} status={syncStatus} />
       </div>
       {item.number != null && <TaskNumber number={item.number} />}
-      <AgentBadge item={item} compact />
+      <AgentBadge item={item} />
     </div>
     {mobile ? <div className="drawer-head-tools">{headerTools}</div>
       : <button type="button" className="icon-button task-properties-jump" aria-label="Свойства задачи" title="Свойства задачи"

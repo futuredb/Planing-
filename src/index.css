@@ -1062,29 +1062,9 @@ textarea:hover {
 
 .agent-badge {
   display: inline-flex;
-  min-height: 22px;
-  width: max-content;
   flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--surface-subtle);
   color: var(--muted-strong);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.agent-badge svg {
-  color: var(--accent);
-}
-
-.agent-badge.compact {
-  min-height: 19px;
-  padding: 0 6px;
-  font-size: 9px;
 }
 
 .task-title {

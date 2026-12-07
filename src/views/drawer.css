@@ -77,7 +77,6 @@
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
-.drawer-heading .agent-badge { border: 0; background: transparent; padding: 0; color: var(--muted); }
 .drawer-head .task-back {
   flex: none;
   width: 32px;

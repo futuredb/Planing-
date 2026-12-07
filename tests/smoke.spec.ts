@@ -1987,11 +1987,16 @@ test('задача от агента помечена на карточке и �
 
   await page.reload()
   const card = page.locator('.task-card').filter({ hasText: item.title })
-  await expect(card.getByLabel('Задача создана через AI-агента')).toBeVisible()
+  const badge = card.getByRole('img', { name: 'Задача создана через AI-агента' })
+  await expect(badge).toBeVisible()
+  await expect(card.locator('.task-number + .agent-badge')).toHaveCount(1)
+  await expect(badge.locator('svg')).toBeVisible()
+  await expect(badge).toHaveText('')
 
   await card.getByRole('button', { name: item.title, exact: true }).click()
   const dialog = page.getByRole('main', { name: `Задача: ${item.title}` })
-  await expect(dialog.getByLabel('Задача создана через AI-агента')).toBeVisible()
+  await expect(dialog.getByRole('img', { name: 'Задача создана через AI-агента' })).toBeVisible()
+  await expect(dialog.locator('.task-number + .agent-badge')).toHaveCount(1)
 
   const regularCard = page.locator('.task-card').filter({ hasText: 'Проверка шагов онбординга' })
   await expect(regularCard.getByLabel('Задача создана через AI-агента')).toHaveCount(0)

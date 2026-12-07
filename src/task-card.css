@@ -78,8 +78,6 @@
 .task-card .task-people { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .task-card .owner-chip { gap: 8px; font-size: 13px; font-weight: 500; }
 .task-card .unassigned { font-size: 13px; }
-.task-card .agent-badge { border: 0; background: transparent; color: var(--muted-strong); padding: 0; }
-.task-card .agent-badge svg { color: inherit; }
 .task-card .reaction-wrap { margin-left: auto; }
 .task-card .reaction-list {
   width: fit-content;

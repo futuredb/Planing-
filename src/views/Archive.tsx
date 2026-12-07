@@ -99,8 +99,8 @@ function ArchivedTask({ item, onOpen, onRestore }: {
       footer={<>
         <div className="task-people">
           <TaskNumber number={item.number} />
+          <AgentBadge item={item} />
           {item.parentId && <span className="archive-subtask">Подзадача</span>}
-          <AgentBadge item={item} compact />
         </div>
         <ReactionBar item={item} compact escapeClipping collapseOverflow />
       </>}

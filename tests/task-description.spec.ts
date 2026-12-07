@@ -19,6 +19,22 @@ async function openTask(page: Page, body: string) {
   return { description, editor, saved }
 }
 
+test('просмотр старого Markdown со списком не меняет сохранённое описание', async ({ page }) => {
+  const legacy = '## Старое описание\n\n- Пункт старого списка'
+  const writes: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'PUT' && new URL(request.url()).pathname === '/api/state') writes.push(request.url())
+  })
+  await page.clock.install()
+  const { editor, saved } = await openTask(page, legacy)
+  await expect(editor.getByRole('heading', { name: 'Старое описание' })).toBeVisible()
+  await expect(editor.getByRole('listitem')).toHaveText('Пункт старого списка')
+  await editor.focus()
+  await page.clock.runFor(1000)
+  expect(writes).toEqual([])
+  expect((await saved()).body).toBe(legacy)
+})
+
 test('старое описание и форматирование из MCP открываются и сохраняются в одном редакторе', async ({ page, baseURL }) => {
   const legacy = 'Первая строка старой задачи\nВторая строка старой задачи'
   const { editor, saved } = await openTask(page, legacy)

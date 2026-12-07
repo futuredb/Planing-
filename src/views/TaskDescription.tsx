@@ -332,7 +332,10 @@ export default function TaskDescription({ title, body, attachments, onChange, on
         return true
       },
     },
-    onUpdate: ({ editor: current }) => saveDocument(current),
+    onUpdate: ({ editor: current, transaction }) => {
+      // Focusing a list can append an empty paragraph without an edit.
+      if (transaction.docChanged) saveDocument(current)
+    },
   })
 
   useEffect(() => {

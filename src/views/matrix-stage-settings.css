@@ -1,0 +1,14 @@
+.stage-settings { --modal-width: 470px; }
+.stage-appearance { display: grid; gap: 12px; padding: 6px 0 14px; }
+.matrix-stage-icon { display: inline-flex; flex: none; align-items: center; }
+.stage-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+.stage-swatches label {
+  position: relative; display: grid; place-items: center;
+  width: var(--modal-control-height); height: var(--modal-control-height);
+  border: 1px solid transparent; border-radius: var(--radius-menu-item);
+}
+.stage-swatches input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.stage-swatches span { border-radius: 50%; width: 18px; height: 18px; }
+.stage-swatches label:has(:checked) { border-color: currentColor; }
+.stage-swatches label:has(:focus-visible) { outline: var(--control-focus-outline); }
+.stage-swatches label:hover { background: var(--hover-fill); }

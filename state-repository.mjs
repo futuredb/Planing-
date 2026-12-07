@@ -48,6 +48,37 @@ function assertState(state) {
   const sprints = new Set(state.sprints.map((entry) => entry.id))
   const items = new Set(state.items.map((entry) => entry.id))
   if (!members.size || !state.roles || typeof state.roles !== 'object' || Array.isArray(state.roles)) invalid()
+  if (state.roleSettings !== undefined) {
+    if (!Array.isArray(state.roleSettings)) invalid()
+    const ids = new Set()
+    for (const role of state.roleSettings) {
+      if (!role || typeof role.id !== 'string' || !role.id.trim() || ids.has(role.id) ||
+          typeof role.name !== 'string' || !role.name.trim() || typeof role.icon !== 'string' ||
+          (role.hint !== undefined && typeof role.hint !== 'string')) invalid()
+      ids.add(role.id)
+    }
+  }
+  if (state.inboxColumnMigrated !== undefined && typeof state.inboxColumnMigrated !== 'boolean') invalid()
+  if (state.matrixStages !== undefined) {
+    if (!Array.isArray(state.matrixStages)) invalid()
+    const ids = new Set()
+    for (const stage of state.matrixStages) {
+      if (!stage || typeof stage.id !== 'string' || !/^[a-z0-9-]+$/.test(stage.id) || ids.has(stage.id) ||
+          typeof stage.title !== 'string' || !stage.title.trim() || stage.title.length > 80 ||
+          typeof stage.icon !== 'string' || typeof stage.color !== 'string') invalid()
+      ids.add(stage.id)
+    }
+  }
+  if (state.matrixStageOrder !== undefined && (!Array.isArray(state.matrixStageOrder) ||
+      state.matrixStageOrder.some(id => typeof id !== 'string') ||
+      new Set(state.matrixStageOrder).size !== state.matrixStageOrder.length)) invalid()
+  if (state.matrixCardOrder !== undefined) {
+    if (!state.matrixCardOrder || typeof state.matrixCardOrder !== 'object' || Array.isArray(state.matrixCardOrder)) invalid()
+    for (const [lane, ids] of Object.entries(state.matrixCardOrder)) {
+      if (!/^[a-z0-9-]+$/.test(lane) || !Array.isArray(ids) ||
+          ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) invalid()
+    }
+  }
   for (const member of state.members) {
     if (typeof member.name !== 'string' || typeof member.role !== 'string' || typeof member.avatar !== 'string') invalid()
   }
@@ -55,6 +86,28 @@ function assertState(state) {
     if (typeof sprint.goal !== 'string' || typeof sprint.weekStart !== 'string' ||
         !isSprintWeek(sprint.id) || sprint.weekStart !== sprint.id ||
         typeof sprint.goalClosed !== 'boolean' || typeof sprint.closed !== 'boolean') invalid()
+    if (sprint.additionalGoalResults !== undefined && (
+      !Array.isArray(sprint.additionalGoalResults) || sprint.additionalGoalResults.length > 2 ||
+      sprint.additionalGoalResults.some(result => typeof result !== 'string' || !result.trim())
+    )) invalid()
+    const resultCount = Number(Boolean(sprint.goal.trim())) + (sprint.additionalGoalResults?.length ?? 0)
+    if (sprint.goalResultDetails !== undefined && (
+      !Array.isArray(sprint.goalResultDetails) || sprint.goalResultDetails.length !== resultCount ||
+      sprint.goalResultDetails.some(detail => detail !== null &&
+        (!detail || typeof detail.icon !== 'string'))
+    )) invalid()
+    if (sprint.goalResultDone !== undefined) {
+      const flags = sprint.goalResultDone
+      if (!Array.isArray(flags) || !resultCount || flags.length !== resultCount ||
+          flags.some(value => typeof value !== 'boolean') || sprint.goalClosed !== flags.every(Boolean)) invalid()
+    }
+    if (sprint.cardOrder !== undefined) {
+      if (!sprint.cardOrder || typeof sprint.cardOrder !== 'object' || Array.isArray(sprint.cardOrder)) invalid()
+      for (const [lane, ids] of Object.entries(sprint.cardOrder)) {
+        if (!['todo', 'doing', 'done'].includes(lane) || !Array.isArray(ids) ||
+            ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) invalid()
+      }
+    }
   }
   for (const criterion of state.criteria) {
     if (typeof criterion.name !== 'string' || typeof criterion.hint !== 'string' ||
@@ -113,6 +166,10 @@ function conflict(message, currentUpdatedAt) {
 }
 
 function assertSafeReplacement(previous, incoming, deletedRoots = []) {
+  if (incoming.matrixStages && !incoming.matrixStages.some(stage => stage.id === 'unassigned') &&
+      (previous?.matrixStages?.some(stage => stage.id === 'unassigned') ?? true)) {
+    throw Object.assign(new Error('Нельзя удалить колонку для возврата задач из спринта.'), { statusCode: 422 })
+  }
   if (!previous?.items?.length) return
   const incomingIds = new Set(incoming.items.map((item) => item.id))
   const removedCount = previous.items.reduce(
@@ -199,6 +256,7 @@ export function createStateRepository(stateFile, { onChange = () => {} } = {}) {
     const metadata = state._funbanMetadata ?? readJson(metadataFile, { touchedAt: {}, requests: {} })
     if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata) ||
         (metadata.requests && (typeof metadata.requests !== 'object' || Array.isArray(metadata.requests))) ||
+        (metadata.actorRequests && (typeof metadata.actorRequests !== 'object' || Array.isArray(metadata.actorRequests))) ||
         (metadata.touchedAt && (typeof metadata.touchedAt !== 'object' || Array.isArray(metadata.touchedAt)))) {
       throw new Error('Некорректные метаданные Funban')
     }
@@ -223,6 +281,10 @@ export function createStateRepository(stateFile, { onChange = () => {} } = {}) {
         const previous = readState()
         let incoming = JSON.parse(rawBody)
         assertState(incoming)
+        // Older board clients can save an unrelated edit without sending matrix settings.
+        for (const key of ['matrixStages', 'matrixStageOrder', 'matrixCardOrder', 'inboxColumnMigrated']) {
+          if (previous?.[key] !== undefined && incoming[key] === undefined) incoming[key] = previous[key]
+        }
         incoming = attributeChanges(previous, incoming, actor)
         // Only the authenticated confirmation endpoint can create a review receipt.
         const decisions = new Map((previous?.items ?? []).map(item => [item.id, item.trendwatchDecision]))
@@ -256,14 +318,22 @@ export function createStateRepository(stateFile, { onChange = () => {} } = {}) {
       })
     },
 
-    mutate({ action, requestId }, operation) {
+    mutate({ action, requestId, actor, mcpMemberId }, operation) {
       return exclusive(() => {
         const state = readState()
         if (!state) throw new Error('Доска Funban ещё не создана')
+        if (mcpMemberId && !state.members.some(member => member.id === mcpMemberId)) {
+          throw new Error('Участник, к которому привязан MCP-токен, больше не входит в команду.')
+        }
         const metadata = readMetadata(state)
 
-        if (requestId && Object.hasOwn(metadata.requests ?? {}, requestId)) {
-          const result = structuredClone(metadata.requests[requestId].result)
+        const requestKey = requestId && actor
+          ? JSON.stringify([actor.id, action, requestId, ...(mcpMemberId !== undefined ? [mcpMemberId] : [])])
+          : requestId
+        const requestBucket = actor ? 'actorRequests' : 'requests'
+        const requests = metadata[requestBucket] ?? {}
+        if (requestKey && Object.hasOwn(requests, requestKey)) {
+          const result = structuredClone(requests[requestKey].result)
           const number = metadata.taskNumbers?.byId?.[result.task?.id]
           if (result.task && Number.isSafeInteger(number)) Object.assign(result.task, { number, reference: `#${number}` })
           return { ...result, deduplicated: true }
@@ -281,10 +351,8 @@ export function createStateRepository(stateFile, { onChange = () => {} } = {}) {
         outcome.state.updatedAt = version
         metadata.touchedAt ??= {}
         for (const id of outcome.touchedIds ?? []) metadata.touchedAt[id] = version
-        metadata.requests ??= {}
         const result = { ...outcome.result, updatedAt: version, deduplicated: false }
-        if (requestId) metadata.requests = { ...metadata.requests, [requestId]: { at: version, result } }
-        metadata.requests = trimRequests(metadata.requests)
+        metadata[requestBucket] = trimRequests(requestKey ? { ...requests, [requestKey]: { at: version, result } } : requests)
         outcome.state._funbanMetadata = metadata
         // Board data and request deduplication are committed together.
         writeState(outcome.state)
@@ -293,6 +361,8 @@ export function createStateRepository(stateFile, { onChange = () => {} } = {}) {
         try {
           fs.appendFileSync(auditFile, `${JSON.stringify({
             at: new Date(version).toISOString(), action, requestId: requestId ?? null,
+            ...(actor ? { actorId: actor.id } : {}),
+            ...(mcpMemberId !== undefined ? { mcpMemberId } : {}),
             taskIds: outcome.touchedIds ?? [],
           })}\n`)
         } catch (error) { console.error('Funban audit log failed:', error.message) }

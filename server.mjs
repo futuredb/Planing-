@@ -12,20 +12,27 @@ import { timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { hostHeaderValidation, originValidation, toNodeHandler } from '@modelcontextprotocol/node'
 import { createFunbanMcpHandler } from './funban-mcp.mjs'
+import { createMcpTokenStore, maxTokenLifetimeMinutes, personalTokenId } from './mcp-token-store.mjs'
 import { createStateRepository } from './state-repository.mjs'
+import { createTelegramReactions } from './telegram-reactions.mjs'
 import { moveTask } from './state-operations.mjs'
-import { decodeImageDataUrl, findAttachment, stateForClient } from './state-transport.mjs'
+import { decodeImageDataUrl, findAttachment, MAX_STATE_REQUEST_BYTES, stateForClient } from './state-transport.mjs'
 import { portalActor, portalRequired, portalLoginUrl, withActor } from './portal-auth.mjs'
 import { createTrendwatchService } from './trendwatch-service.mjs'
+import tokenPolicy from './mcp-token-policy.json' with { type: 'json' }
+import defaultTeamMembers from './team-members.json' with { type: 'json' }
 
+const { maxLifetimeDays, maxNameLength } = tokenPolicy
 const root = path.dirname(fileURLToPath(import.meta.url))
 const dist = path.join(root, 'dist')
 const dataPath = process.env.FUNBAN_DATA || process.env.WEEKBOARD_DATA
 const stateFile = dataPath ? path.resolve(dataPath) : path.join(root, 'data', 'state.json')
+const reactions = createTelegramReactions(stateFile)
 const port = Number(process.env.PORT || 3000)
 const host = process.env.HOST || '0.0.0.0'
 const publicUrl = process.env.FUNBAN_PUBLIC_URL || 'https://funban.future-db.ru/'
 const mcpToken = process.env.FUNBAN_MCP_TOKEN || ''
+const mcpTokens = createMcpTokenStore(stateFile)
 const allowedMcpHostnames = [
   new URL(publicUrl).hostname,
   'localhost',
@@ -57,6 +64,7 @@ const trendwatch = createTrendwatchService({
 })
 const mcpHandler = createFunbanMcpHandler({
   repository,
+  reactions,
   publicUrl,
   timeZone: process.env.FUNBAN_TIME_ZONE || 'Europe/Moscow',
 })
@@ -79,7 +87,7 @@ const mime = {
   '.ico': 'image/x-icon',
 }
 
-function readBody(req, maxBytes = 32 * 1024 * 1024) {
+function readBody(req, maxBytes = MAX_STATE_REQUEST_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = []
     let received = 0
@@ -122,13 +130,15 @@ function serializedState(state, actor) {
   }))
 }
 
-function hasValidBearerToken(req) {
-  const header = String(req.headers.authorization || '')
-  const prefix = 'Bearer '
-  if (!header.startsWith(prefix)) return false
-  const actual = Buffer.from(header.slice(prefix.length))
+function hasSharedMcpToken(token) {
+  if (!mcpToken || !token) return false
+  const actual = Buffer.from(token)
   const expected = Buffer.from(mcpToken)
   return actual.length === expected.length && timingSafeEqual(actual, expected)
+}
+
+async function mcpTokenMembers() {
+  return (await repository.read())?.members ?? defaultTeamMembers
 }
 
 function safeFile(urlPath) {
@@ -145,19 +155,20 @@ async function handleRequest(req, res) {
 
   if (url === '/mcp' || url.startsWith('/mcp?')) {
     if (!validateMcpHost(req, res) || !validateMcpOrigin(req, res)) return
-    if (!mcpToken) {
-      send(
-        res,
-        503,
-        JSON.stringify({ error: 'MCP is not configured' }),
-        'application/json; charset=utf-8',
-      )
-      return
-    }
-    if (!hasValidBearerToken(req)) {
+    const authorization = String(req.headers.authorization || '')
+    const token = /^Bearer /i.test(authorization) ? authorization.slice(7) : ''
+    const shared = hasSharedMcpToken(token)
+    const personal = !shared && mcpTokens.authenticate(token)
+    if (!shared && !personal) {
       res.setHeader('WWW-Authenticate', 'Bearer')
       send(res, 401, JSON.stringify({ error: 'Unauthorized' }), 'application/json; charset=utf-8')
       return
+    }
+    if (personal) {
+      req.auth = {
+        token, clientId: personal.actor.id, scopes: [],
+        expiresAt: Math.floor(personal.expiresAt / 1000), extra: { actor: personal.actor, memberId: personal.memberId },
+      }
     }
     await handleMcp(req, res)
     return
@@ -202,6 +213,55 @@ async function handleRequest(req, res) {
       return
     }
   }
+
+  const requestPath = new URL(url, 'http://127.0.0.1').pathname
+  const tokenPath = '/api/mcp/tokens'
+  if (requestPath === tokenPath || requestPath.startsWith(`${tokenPath}/`)) {
+    const json = (status, data) => send(res, status, JSON.stringify(data), 'application/json; charset=utf-8')
+    if (!actor) return json(403, { error: 'Личные токены доступны после входа через Team Portal.' })
+    if (requestPath === tokenPath && req.method === 'GET') {
+      const members = await mcpTokenMembers()
+      return json(200, { tokens: mcpTokens.list(actor.id), memberIds: members.map(member => member.id) })
+    }
+    if (requestPath === tokenPath && req.method === 'POST') {
+      if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+        return json(415, { error: 'Ожидается JSON.' })
+      }
+      let input
+      try { input = JSON.parse(await readBody(req, 2048)) }
+      catch (error) {
+        return json(error.statusCode === 413 ? 413 : 400, { error: 'Не удалось прочитать запрос на выпуск токена.' })
+      }
+      const name = typeof input?.name === 'string' ? input.name.trim() : ''
+      if (!name || name.length > maxNameLength || /\p{Cc}/u.test(name)) {
+        return json(422, { error: `Название токена должно содержать от 1 до ${maxNameLength} символов.` })
+      }
+      const memberId = input?.memberId
+      if (memberId === undefined) {
+        return json(422, { error: 'Обновите страницу Funban, чтобы выбрать участника команды перед выпуском токена.' })
+      }
+      if (memberId !== null && (typeof memberId !== 'string' || !(await mcpTokenMembers()).some(member => member.id === memberId))) {
+        return json(422, { error: 'Выберите участника команды.' })
+      }
+      const { lifetimeMinutes } = input
+      if (lifetimeMinutes !== undefined &&
+          (!Number.isSafeInteger(lifetimeMinutes) || lifetimeMinutes < 1 || lifetimeMinutes > maxTokenLifetimeMinutes)) {
+        return json(422, { error: `Укажите срок действия от 1 минуты до ${maxLifetimeDays} дней.` })
+      }
+      return json(201, mcpTokens.issue(actor, name, memberId, lifetimeMinutes))
+    }
+    if (requestPath !== tokenPath && req.method === 'DELETE') {
+      const id = requestPath.slice(tokenPath.length + 1)
+      if (!personalTokenId.test(id) || !mcpTokens.revoke(actor.id, id)) {
+        return json(404, { error: 'Токен не найден.' })
+      }
+      return send(res, 204, '')
+    }
+    res.setHeader('Allow', requestPath === tokenPath ? 'GET, POST' : 'DELETE')
+    return json(405, { error: 'Метод не поддерживается.' })
+  }
+
+  if (await reactions.serve(req, res, new URL(url, 'http://127.0.0.1').pathname)) return
 
   if (url.startsWith('/api/attachments/')) {
     if (req.method !== 'GET') {
@@ -393,7 +453,7 @@ fs.mkdirSync(path.dirname(stateFile), { recursive: true })
 server.listen(port, host, () => {
   console.log(`Funban on http://${host}:${port}`)
   console.log(`tasks: ${stateFile}`)
-  console.log(`MCP: ${mcpToken ? '/mcp enabled' : 'disabled (set FUNBAN_MCP_TOKEN)'}`)
+  console.log(`MCP: /mcp (personal tokens${mcpToken ? ' and shared token' : ''})`)
 })
 
 async function shutdown() {

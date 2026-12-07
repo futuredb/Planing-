@@ -2,6 +2,7 @@ import { fetchBoard } from './portal-session'
 import type { Criterion, Item, MatrixBucket } from './types'
 
 export type ResearchContext = { audience: string; goal: string; geography: string; horizon: string }
+export type ReviewCriterionScore = { criterionId: string; value: number | null; reason: string; assumed?: boolean; basis?: { kind: string; ref: string; quote: string }[] }
 export type ResearchJob = {
   failure?: {code:string;phase?:string;repairAttempts?:number;elapsedMs?:number;httpStatus?:number;responseStatus?:string;incompleteReason?:string;networkCode?:string;validationCode?:string;assessmentKind?:string;selectedKind?:string;searchOutcome?:string;webCalls?:number;webQueries?:number;sourceCount?:number;citationUrlCount?:number;searchResultUrlCount?:number;verifiedUrlCount?:number;sourceIssues?:{index:number;reason:string}[];routingIssues?:string[];regionalIssues?:string[];outputTokens?:number;stageTokenLimit?:number;requestTokenLimit?:number;answerFormat?:string;parseIssue?:string;reasoningTokens?:number;outputItems?:number;assistantMessages?:number;textParts?:number;answerBytes?:number;schemaIssueCount?:number;schemaIssues?:{field:string;code:string}[]} | null
   priorityPolicy?:'concept-mvp-v1'|'business-v2'|'business-v3'|'criteria-v1'|'criteria-v2'
@@ -15,7 +16,7 @@ export type ResearchJob = {
   reviewAt?:number|null; reviewDue?:boolean
   stage: string; createdAt: number; completedAt?: number; context: ResearchContext; stale: boolean; message: string | null
   snapshot: { title: string; body: string; scores: Record<string, number>; criteria: Criterion[] }
-  recommendation: null | {summary:string;verdict:'recommend'|'clarify'|'defer';score:number|null;matrixBucket?:MatrixBucket|null;assessmentKind?:'bug'|'internal_improvement'|'market_idea'|'approach_research';preliminary?:boolean;decisionValue?:string;comparison?:{status:'advantage'|'equal'|'behind'|'insufficient';itemIds:string[];reason:string};rationale?:string;regionalApplicability?:{status:'supported'|'conditional'|'unknown';summary:string;sourceUrls:string[]};limitations?:string;evidenceStrength?:'limited'|'moderate'|'strong';scores?:{criterionId:string;value:number|null;reason:string;assumed?:boolean;basis?:{kind:string;ref:string;quote:string}[]}[];relatedTasks:{itemId:string;reason:string}[]} | {
+  recommendation: null | {summary:string;verdict:'recommend'|'clarify'|'defer';score:number|null;matrixBucket?:MatrixBucket|null;assessmentKind?:'bug'|'internal_improvement'|'market_idea'|'approach_research';preliminary?:boolean;decisionValue?:string;comparison?:{status:'advantage'|'equal'|'behind'|'insufficient';itemIds:string[];reason:string};rationale?:string;regionalApplicability?:{status:'supported'|'conditional'|'unknown';summary:string;sourceUrls:string[]};limitations?:string;evidenceStrength?:'limited'|'moderate'|'strong';scores?:ReviewCriterionScore[];relatedTasks:{itemId:string;reason:string}[]} | {
     potential: 'high' | 'medium' | 'low' | 'unknown'; confidence: 'strong' | 'moderate' | 'weak'
     summary: string; timing: string; nextStep: string; limitations: string[]
     reasons: { text: string; evidenceIds: string[] }[]
@@ -26,15 +27,20 @@ export type ResearchJob = {
   decision: Item['trendwatchDecision'] | null
 }
 export type PriorityReview = {dueAt:number;needsDecision:boolean;returnAt:number;returnedAt:number|null;reason:string|null;previousBucket:MatrixBucket|null}
-export type ResearchState = { offline?: boolean; review?:PriorityReview; available: boolean; automatic?: boolean; mode: 'runtime' | 'assisted' | 'codex' | 'openrouter'; configurationMessage: string | null; job: ResearchJob | null }
+export type ResearchState = { offline?: boolean; previewOnly?: boolean; review?:PriorityReview; available: boolean; automatic?: boolean; mode: 'runtime' | 'assisted' | 'codex' | 'openrouter'; configurationMessage: string | null; job: ResearchJob | null }
 export async function researchRequest<T>(itemId: string, action = '', init?: RequestInit): Promise<T> {
-  const response = await fetchBoard(`/api/items/${encodeURIComponent(itemId)}/trendwatch${action}`, init)
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.error || 'Не удалось получить состояние исследования. Задача сохранена.')
+  let response: Response
+  try {
+    response = await fetchBoard(`/api/items/${encodeURIComponent(itemId)}/trendwatch${action}`, init)
+  } catch (cause) {
+    if (cause instanceof TypeError) throw new Error('Нет связи с сервисом ИИ-оценки.')
+    throw cause
+  }
+  const unavailable = 'Сервис ИИ-оценки сейчас недоступен.'
+  const data = await response.json().catch(() => { throw new Error(unavailable) })
+  if (!response.ok) throw new Error(typeof data?.error === 'string' ? data.error : unavailable)
+  if (!init?.method && (typeof data?.available !== 'boolean' || !('job' in data))) {
+    throw new Error(unavailable)
+  }
   return data as T
 }
-export const matrixOptions = [
-  {value:'research-next',label:'Что исследовать дальше'}, {value:'take-next',label:'Берём следующим'},
-  {value:'need-finish',label:'Нужно закончить'}, {value:'automate',label:'Что стоит автоматизировать'},
-  {value:'need-clarify',label:'Нужно прояснить'},
-]

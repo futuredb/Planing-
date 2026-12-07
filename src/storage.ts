@@ -1,10 +1,11 @@
+import { defaultMatrixStages, incomingStage, withUnassignedStage } from './matrix-stages'
 import { criteriaScore } from '../priority-score.mjs'
+import { MAX_STATE_REQUEST_BYTES } from '../state-transport.mjs'
 import { DEFAULT_AVATARS } from './member'
 import type { AppState, Criterion, Item, Lane, Member } from './types'
 import { createEmpty, DEFAULT_CRITERIA, isLegacyCriteria, TEAM_MEMBERS } from './seed'
 import { mondayOf } from './dates'
-import type { RoleMap } from './roles'
-import { preserveRoles } from './roles'
+import { preserveRoles, WEEK_ROLES, type RoleMap, type RoleSetting } from './roles'
 import { fetchBoard } from './portal-session'
 
 function withSession(state: AppState, response: Response): AppState {
@@ -47,14 +48,23 @@ export type SaveStateResult = {
   error?: string
 }
 
+export function boardPayload(state: AppState) {
+  const { currentMemberId, ...board } = state
+  void currentMemberId
+  return JSON.stringify(board)
+}
+
+export function taskFilesMayFit(files: File[]) {
+  // Base64 alone must fit the board request before reading the files.
+  return files.reduce((total, file) => total + Math.ceil(file.size / 3) * 4, 0) < MAX_STATE_REQUEST_BYTES
+}
+
 export async function saveState(
   state: AppState,
   baseUpdatedAt?: number,
   deletedRoots: string[] = [],
 ): Promise<SaveStateResult | null> {
-  const { currentMemberId, ...board } = state
-  const payload = JSON.stringify(board)
-  void currentMemberId
+  const payload = boardPayload(state)
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (Number.isFinite(baseUpdatedAt)) {
@@ -142,18 +152,41 @@ function pickRoles(state: AppState, memberIds: string[]): RoleMap {
   const week = mondayOf()
   const fromWeek = state.sprints?.find((s) => s.id === week)?.roles
   if (fromWeek && Object.keys(fromWeek).length) return preserveRoles(fromWeek, memberIds)
-  const fromAny = state.sprints?.find((s) => s.roles && Object.keys(s.roles).length)?.roles
-  if (fromAny) return preserveRoles(fromAny, memberIds)
+  if (!state.roles) {
+    const legacy = state.sprints?.find(s => s.roles && Object.keys(s.roles).length)?.roles
+    if (legacy) return preserveRoles(legacy, memberIds)
+  }
   return {}
+}
+
+function migrateRoleSettings(state: AppState): RoleSetting[] {
+  const settings = [...(state.roleSettings ?? [])]
+  const known = new Set<string>([...WEEK_ROLES, ...settings].map(role => role.id))
+  for (const assignments of [state.roles, ...(state.sprints ?? []).map(sprint => sprint.roles)]) {
+    for (const id of Object.values(assignments ?? {})) {
+      if (typeof id !== 'string' || !id.trim() || known.has(id)) continue
+      settings.push({ id, name: id, icon: 'tag' })
+      known.add(id)
+    }
+  }
+  return settings
 }
 
 function migrate(state: AppState): AppState {
   const members = migrateMembers(state)
   const memberIds = members.map((m) => m.id)
+  const stages = withUnassignedStage(state.matrixStages ?? defaultMatrixStages)
+  const migrateInbox = !state.inboxColumnMigrated && !stages.some(stage => stage.id === 'inbox')
+  const order = state.matrixStageOrder ?? []
   const withFaces: AppState = {
     ...state,
     members,
+    matrixStages: migrateInbox ? [incomingStage, ...stages] : stages,
+    matrixStageOrder: migrateInbox && order.length ? ['inbox', ...order.filter(id => id !== 'inbox')] : order,
+    matrixCardOrder: state.matrixCardOrder ?? {},
+    inboxColumnMigrated: true,
     roles: pickRoles(state, memberIds),
+    roleSettings: migrateRoleSettings(state),
     items: (state.items ?? []).map((it) => {
       const legacy = (
         it as Item & { reactions?: { sticker: Item['stickers'][number]['sticker']; by: string }[] }
@@ -207,7 +240,7 @@ function migrate(state: AppState): AppState {
   }
 }
 
-export function itemScore(item: Item, criteria: Criterion[]): number | null {
+export function itemScore(item: Pick<Item, 'scores' | 'priorityScore'>, criteria: Criterion[]): number | null {
   if (Number.isFinite(item.priorityScore) && item.priorityScore! >= 0 && item.priorityScore! <= 10) return item.priorityScore!
   return criteriaScore(item.scores, criteria)
 }
@@ -218,6 +251,18 @@ export function isInlineImage(mime: string) {
 
 export function isInlineVideo(mime: string) {
   return /^(video\/(mp4|webm|ogg))$/i.test(mime)
+}
+
+export async function readTeamPhoto(file: File) {
+  const [image] = await filesToAttachments([file])
+  await checkImageDecodes(image.dataUrl)
+  return image.dataUrl
+}
+
+export async function checkImageDecodes(dataUrl: string) {
+  const decoded = new Image()
+  decoded.src = dataUrl
+  await decoded.decode()
 }
 
 export function filesToAttachments(files: FileList | File[]) {

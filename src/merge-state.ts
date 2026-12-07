@@ -1,4 +1,5 @@
-import type { AppState } from './types'
+import type { AppState, Sprint } from './types'
+import { goalFlags, readGoalTexts, withGoalFlags } from './sprint-goals'
 
 type Choice = 'local' | 'remote'
 
@@ -14,6 +15,34 @@ function entityArray(value: unknown): value is Array<Record<string, unknown> & {
   return Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.id === 'string')
 }
 
+function goalFields({ goal, additionalGoalResults, goalClosed, goalResultDone, goalResultDetails }: Sprint) {
+  return { goal, additionalGoalResults, goalClosed, goalResultDone, goalResultDetails }
+}
+
+function isSprint(record: Record<string, unknown>): record is Record<string, unknown> & Sprint {
+  return typeof record.weekStart === 'string' && typeof record.goalClosed === 'boolean'
+}
+
+function mergeGoals(base: Sprint, local: Sprint, remote: Sprint, path: string, choice: Choice, conflicts: string[]) {
+  const before = goalFields(base), ours = goalFields(local), theirs = goalFields(remote)
+  if (equal(ours, before)) return theirs
+  if (equal(theirs, before) || equal(ours, theirs)) return ours
+  const texts = readGoalTexts(base)
+  if (equal(texts, readGoalTexts(local)) && equal(texts, readGoalTexts(remote))) {
+    const old = goalFlags(base, texts), left = goalFlags(local, texts), right = goalFlags(remote, texts)
+    const flags = old.map((value, i) => left[i] === value ? right[i] : left[i])
+    // Keep an explicit list when either client converted an older, delimited goal.
+    const fields = goalFields(withGoalFlags(local.additionalGoalResults ? local : remote, flags))
+    const details = texts.map((_, i) => merge(base.goalResultDetails?.[i], local.goalResultDetails?.[i],
+      remote.goalResultDetails?.[i], path + '.goalResultDetails.' + i, choice, conflicts) ?? null)
+    fields.goalResultDetails = details.some(Boolean) ? details as Sprint['goalResultDetails'] : undefined
+    return fields
+  }
+  // Text and position identify a result. Resolve concurrent list edits with their marks together.
+  conflicts.push(path + '.goal')
+  return choice === 'local' ? ours : theirs
+}
+
 function merge(base: unknown, local: unknown, remote: unknown, path: string, choice: Choice, conflicts: string[]): unknown {
   if (equal(local, base)) return remote
   if (equal(remote, base) || equal(local, remote)) return local
@@ -27,6 +56,11 @@ function merge(base: unknown, local: unknown, remote: unknown, path: string, cho
   if (isRecord(base) && isRecord(local) && isRecord(remote)) {
     const keys = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)])
     const result: Record<string, unknown> = Object.create(null)
+    if (isSprint(base) && isSprint(local) && isSprint(remote)) {
+      const goals = mergeGoals(base, local, remote, path, choice, conflicts)
+      Object.assign(result, goals)
+      for (const key of Object.keys(goals)) keys.delete(key)
+    }
     for (const key of keys) {
       if (key === 'updatedAt' || key === 'currentMemberId') {
         result[key] = key === 'updatedAt' ? remote[key] : local[key]
@@ -34,6 +68,14 @@ function merge(base: unknown, local: unknown, remote: unknown, path: string, cho
       }
       const value = merge(base[key], local[key], remote[key], `${path}.${key}`, choice, conflicts)
       if (value !== undefined) result[key] = value
+    }
+    if (path.endsWith('.roles')) {
+      // Two people can independently give the same weekly role to different members.
+      const assigned = Object.values(result)
+      if (new Set(assigned).size < assigned.length) {
+        conflicts.push(path)
+        return choice === 'local' ? local : remote
+      }
     }
     return result
   }
@@ -141,7 +183,7 @@ export function conflictDetails(base: AppState, local: AppState, remote: AppStat
     const latest = comments.at(-1)
     return `Задача сохранена. Частей: ${tree.size - 1}, комментариев: ${comments.length}.${latest ? ` Последний комментарий: «${describe(latest.text)}»` : ''}`
   }
-  const labels: Record<string, string> = { title: 'Название', body: 'Описание', goal: 'Цель', lane: 'Статус', assigneeId: 'Исполнитель' }
+  const labels: Record<string, string> = { roles: 'Роли недели', icon: 'Иконка роли', title: 'Название', body: 'Описание', goal: 'Цель', lane: 'Статус', assigneeId: 'Исполнитель' }
   return mergeBoards(base, local, remote).conflicts.map((path) => {
     const parts = path.split('.')
     const task = parts[1] === 'items' ? local.items.find((item) => item.id === parts[2]) ?? remote.items.find((item) => item.id === parts[2]) : null

@@ -1,0 +1,342 @@
+.sprint-page {
+  --sprint-control-height: 34px;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.sprint-page > .app-main {
+  display: flex;
+  flex-direction: column;
+  padding-block-start: var(--sprint-panel-inset);
+  padding-inline: var(--sprint-panel-inset);
+}
+
+.sprint-page .column-empty {
+  position: relative;
+  flex: 1;
+  align-content: safe center;
+}
+
+.sprint-tools-divider {
+  border: 0;
+  border-block-start: var(--sprint-divider-width) solid var(--workspace-stroke);
+  margin-block: 8px;
+  margin-inline: calc(-1 * var(--sprint-panel-inset));
+}
+
+.sprint-page .goal-field {
+  --goal-control-hue: var(--goal-hue);
+  --goal-core: light-dark(oklch(81% .105 var(--goal-hue)), oklch(16% .065 var(--goal-hue)));
+  --goal-body: light-dark(oklch(75% .13 var(--goal-hue)), oklch(27% .115 var(--goal-hue)));
+  --goal-edge: light-dark(oklch(70% .15 var(--goal-rim-hue)), oklch(39% .145 var(--goal-rim-hue)));
+  --goal-glow: light-dark(oklch(72% .14 var(--goal-rim-hue)), oklch(55% .185 var(--goal-rim-hue)));
+  --goal-rim: light-dark(oklch(85.5% .10 var(--goal-rim-hue)), oklch(73% .12 var(--goal-rim-hue)));
+  --goal-text: light-dark(oklch(19% .04 var(--goal-control-hue)), #fff);
+  --goal-label: light-dark(color-mix(in srgb, var(--goal-text) 88%, transparent), rgb(255 255 255 / 78%));
+  --goal-action-surface: light-dark(oklch(91% .055 var(--goal-control-hue)), oklch(34% .06 var(--goal-control-hue)));
+  --goal-pad-y: 16px;
+  --goal-pad-x: 20px;
+  --goal-switch-width: calc(var(--sprint-control-height) + 24px);
+  --goal-switch-knob: calc(var(--sprint-control-height) - 8px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: var(--goal-pad-y) var(--goal-pad-x);
+  font-size: clamp(14px, calc(1.45vw - 4px), 18px);
+  line-height: 1.3;
+  border-radius: var(--radius-panel);
+  background: radial-gradient(ellipse 64% 77% at var(--goal-center-x) var(--goal-center-y),
+    var(--goal-core) 13%, var(--goal-body) 66%, var(--goal-edge) 100%);
+}
+
+/* Inset light follows all four rounded corners, at the same depth on a wide or tall card. */
+.sprint-page .goal-field::after {
+  content: '';
+  position: absolute;
+  z-index: -4;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 7px 1px var(--goal-rim),
+    inset 0 0 17px 3px var(--goal-glow),
+    inset 0 0 30px 4px var(--goal-edge);
+}
+
+.sprint-page .goal-field[data-complete="true"] {
+  --goal-control-hue: 155;
+  --goal-core: light-dark(oklch(81% .105 161), oklch(16% .05 161));
+  --goal-body: light-dark(oklch(75% .13 159), oklch(28% .085 159));
+  --goal-edge: light-dark(oklch(70% .15 152), oklch(39% .105 152));
+  --goal-glow: light-dark(oklch(72% .14 150), oklch(57% .147 150));
+  --goal-rim: light-dark(oklch(85.5% .10 154), oklch(74% .13 154));
+}
+
+.sprint-page .goal-surface {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  display: block;
+  visibility: hidden;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.sprint-page .goal-surface[data-ready] { visibility: visible; }
+.sprint-page .goal-field:has(.goal-surface[data-ready])::before,
+.sprint-page .goal-field:has(.goal-surface[data-ready])::after { display: none; }
+
+.sprint-page .goal-field::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23888' filter='url(%23n)' d='M0 0h96v96H0z'/%3E%3C/svg%3E");
+  opacity: .085;
+}
+
+.sprint-page .goal-copy {
+  min-height: 2lh;
+  max-inline-size: var(--goal-line-width, 100%);
+  color: var(--goal-text);
+  font-weight: 500;
+  letter-spacing: -.025em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sprint-page .goal-suffix { color: var(--goal-label); white-space: nowrap; }
+.sprint-page .goal-copy.short .goal-suffix { display: block; }
+.sprint-page .goal-actions { display: flex; align-items: center; gap: 8px; }
+.sprint-page .goal-edit {
+  width: var(--sprint-control-height);
+  height: var(--sprint-control-height);
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--goal-action-surface);
+  color: var(--goal-text);
+}
+.sprint-page .goal-edit:hover {
+  background: color-mix(in srgb, var(--goal-action-surface) 86%, var(--goal-text));
+}
+.sprint-page .goal-edit:focus-visible { outline: 2px solid var(--goal-text); }
+
+.sprint-page .goal-switch {
+  display: grid;
+  width: var(--goal-switch-width);
+  height: var(--sprint-control-height);
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+}
+
+.sprint-page .goal-switch:focus-visible { outline: 2px solid var(--goal-text); }
+.sprint-page .goal-switch-track {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  border-radius: 999px;
+  background: light-dark(oklch(42% .065 var(--goal-hue)), oklch(46% .05 var(--goal-hue)));
+  transition: background-color 160ms ease;
+}
+.sprint-page .goal-switch-track::after {
+  content: '';
+  display: block;
+  width: var(--goal-switch-knob);
+  height: var(--goal-switch-knob);
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 27%);
+  transition: transform 170ms cubic-bezier(.23, 1, .32, 1);
+}
+.sprint-page .goal-switch[aria-checked="true"] .goal-switch-track {
+  background: light-dark(oklch(43% .12 151), oklch(49% .14 151));
+}
+.sprint-page .goal-switch[aria-checked="true"] .goal-switch-track::after {
+  transform: translateX(calc(var(--goal-switch-width) - var(--sprint-control-height)));
+}
+.sprint-page .goal-switch:active .goal-switch-track::after { scale: 1.08 .95; }
+
+.sprint-page .sprint-tools {
+  --filter-height: 30px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  width: 100%;
+  gap: 16px;
+}
+
+.sprint-page .sprint-close-button {
+  gap: 6px;
+  min-height: var(--filter-height, var(--sprint-control-height));
+  white-space: nowrap;
+}
+
+@media (width > 767px) {
+  .sprint-page,
+  .sprint-page > .app-main,
+  .sprint-page .kanban { min-block-size: 0; }
+  .sprint-page > .app-main { padding-block-end: 0; }
+  .sprint-page .kanban .board {
+    flex: 1;
+    min-block-size: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-block-end: 0;
+  }
+  .sprint-page .board-column { min-block-size: 0; }
+  .sprint-page .board-column + .board-column::before { inset-block-end: 0; }
+  .sprint-page .column-body {
+    padding-block-end: var(--sprint-panel-inset);
+    overflow: hidden auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  .sprint-page .column-body:focus-visible { outline: var(--control-focus-outline); outline-offset: -2px; }
+
+  .sprint-page .menu-wrap { anchor-scope: --sprint-card-menu; }
+  .sprint-page .menu-wrap > .icon-button { anchor-name: --sprint-card-menu; }
+  .sprint-page .card-menu {
+    position: fixed;
+    position-anchor: --sprint-card-menu;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    position-visibility: anchors-visible;
+    inset: auto;
+    margin-block: 4px;
+    justify-self: end;
+  }
+}
+
+@media (forced-colors: active) {
+  .sprint-page .goal-field { background: Canvas; --goal-label: CanvasText; --goal-text: CanvasText; }
+  .sprint-page .goal-field::before, .sprint-page .goal-field::after { display: none; }
+  .sprint-page .goal-surface { display: none; }
+  .sprint-page .goal-switch-track {
+    forced-color-adjust: none;
+    background: Canvas;
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+  .sprint-page .goal-switch-track::after { background: CanvasText; }
+  .sprint-page .goal-switch[aria-checked="true"] .goal-switch-track { background: Highlight; }
+  .sprint-page .goal-switch[aria-checked="true"] .goal-switch-track::after { background: HighlightText; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sprint-page .goal-switch-track,
+  .sprint-page .goal-switch-track::after { transition: none; }
+}
+
+@media (max-width: 767px) {
+  .sprint-page {
+    --sprint-control-height: 44px;
+    scroll-padding-block-end: var(--mobile-nav-height);
+  }
+  .sprint-page > .app-main {
+    flex: 1 0 auto;
+    min-block-size: calc(100% - var(--mobile-panel-divider-size));
+    padding-block-start: 0;
+  }
+  .sprint-page .lane-tab-bar {
+    position: sticky;
+    z-index: 2;
+    isolation: isolate;
+    inset-block-start: var(--mobile-panel-divider-size);
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    margin-inline: calc(-1 * var(--sprint-panel-inset));
+    padding: var(--sprint-panel-inset) var(--sprint-panel-inset) 6px;
+    background: var(--mobile-panel-divider);
+  }
+  .sprint-page .lane-tab-bar::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+    background: var(--workspace-bg);
+    pointer-events: none;
+  }
+  .sprint-page .lane-tab-bar::after {
+    /* Round the visible top corners of cards passing into the board. */
+    --card-radius: var(--radius-menu-item);
+    --corner-fill: transparent calc(var(--card-radius) - .5px), var(--workspace-bg) calc(var(--card-radius) + .5px);
+    content: '';
+    position: absolute;
+    inset: 100% var(--sprint-panel-inset) auto;
+    block-size: var(--card-radius);
+    background:
+      radial-gradient(circle at right bottom, var(--corner-fill)) left / var(--card-radius) 100% no-repeat,
+      radial-gradient(circle at left bottom, var(--corner-fill)) right / var(--card-radius) 100% no-repeat;
+    pointer-events: none;
+  }
+  .sprint-page .lane-tabs { flex: 1; min-inline-size: 0; }
+  .sprint-page .sprint-close-icon {
+    --sprint-close-size: calc(var(--sprint-control-height) + 2 * var(--menu-inset));
+    display: grid;
+    flex: none;
+    inline-size: var(--sprint-close-size);
+    block-size: var(--sprint-close-size);
+    place-items: center;
+    padding: 0;
+    border-radius: var(--radius-popover);
+    background: var(--control-fill);
+    color: var(--ink);
+  }
+  .sprint-page .sprint-close-icon[role="img"] { color: var(--muted-strong); }
+  .sprint-page button.sprint-close-icon:active { background: var(--surface-strong); }
+  @media (hover: hover) {
+    .sprint-page button.sprint-close-icon:hover { background: var(--surface-strong); }
+  }
+  @media (forced-colors: active) {
+    .sprint-page .sprint-close-icon { border: 1px solid currentColor; }
+  }
+  .sprint-page > .app-main:has(.column-empty):not(:has(.sprint-card-slot)) { padding-block-end: 8px; }
+  .sprint-page .kanban .board {
+    flex: 1 0 auto;
+    align-items: stretch;
+    padding-block-end: var(--mobile-nav-height);
+  }
+  .sprint-page .board-column:not([data-lane-selected]) {
+    contain: size;
+    overflow: clip;
+  }
+  .sprint-page .board-column:has(.column-empty) {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+  }
+  .sprint-page .column-body:has(.column-empty) { flex: 1; }
+  .sprint-page .board:has(.sprint-card-slot) .column-empty { max-block-size: 54svh; }
+  .sprint-page .kanban .column-empty:has(.column-empty-art) { padding-block: 12px; }
+  .sprint-page .goal-field {
+    --goal-pad-x: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    font-size: 14px;
+    line-height: 21px;
+  }
+  .sprint-page .goal-actions { justify-self: end; }
+}
+
+@media (max-width: 359px) {
+  .sprint-page .lane-tabs .lane-mark { display: none; }
+}

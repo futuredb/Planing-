@@ -1,0 +1,22 @@
+.week-reel {
+  display: inline-grid;
+  grid-template-rows: 1lh;
+  overflow: clip;
+  vertical-align: top;
+}
+
+.week-reel-value,
+.week-reel-strip { grid-area: 1 / 1; }
+
+.week-reel-value { visibility: hidden; }
+.week-reel-strip { pointer-events: none; }
+.week-reel-strip::before {
+  content: attr(data-faces);
+  display: block;
+  white-space: pre;
+}
+
+@media (prefers-reduced-motion: reduce), print {
+  .week-reel-value { visibility: visible; }
+  .week-reel-strip { visibility: hidden; }
+}

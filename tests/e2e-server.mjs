@@ -100,8 +100,9 @@ const proxy = http.createServer(async (req, res) => {
     if (req.url === '/__test/reset' && req.method === 'POST') {
       portalSession = 'lily'; portal.controls.unavailable = false; researchMode = 'runtime'; automaticResearch = false; webResearch = false; conceptResearch = false
       await stop()
-      await Promise.all([`${dataFile}.mcp.json`, `${dataFile}.audit.jsonl`, `${dataFile}.before-task-numbers.json`].map((file) => rm(file, { force: true })))
+      await Promise.all([`${dataFile}.mcp.json`, `${dataFile}.mcp-tokens.json`, `${dataFile}.audit.jsonl`, `${dataFile}.before-task-numbers.json`].map((file) => rm(file, { force: true })))
       await rm(`${dataFile}.trendwatch`, { recursive: true, force: true })
+      await rm(`${dataFile}.reactions`, { recursive: true, force: true })
       await writeFile(dataFile, body)
       await start()
       Object.assign(controls, { failWrites: false, rejectWrites: false, freezePoll: false, delayWrite: 0, delayMove: 0, delayNextMove: 0 })

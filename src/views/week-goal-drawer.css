@@ -1,0 +1,29 @@
+dialog.modal.mobile-nav-drawer.week-goal-drawer {
+  --modal-font-size: 1rem;
+  --modal-inset: 16px;
+  --modal-control-height: 44px;
+  height: auto;
+  max-height: calc(var(--nav-drawer-height, 100dvh) - var(--nav-drawer-inset));
+}
+
+.week-goal-drawer :is(.modal-header, .modal-body, .modal-footer) {
+  padding-inline: max(var(--modal-inset), env(safe-area-inset-left)) max(var(--modal-inset), env(safe-area-inset-right));
+}
+.week-goal-drawer .modal-fields { display: flex; flex-direction: column; }
+.week-goal-drawer .week-goal-icon-picker { overflow-y: auto; overscroll-behavior: contain; }
+.week-goal-drawer .modal-field { flex: none; }
+.week-goal-drawer .growing-textarea > span {
+  max-height: clamp(44px, calc(var(--nav-drawer-height, 100dvh) * .3), 132px);
+}
+.week-goal-drawer .modal-footer { padding-block: 8px max(8px, env(safe-area-inset-bottom)); }
+dialog.week-goal-drawer > .notifications {
+  inset-block-end: calc(var(--nav-drawer-bottom, 0px) + max(68px, env(safe-area-inset-bottom) + 60px));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .week-goal-drawer[open] { animation: week-goal-drawer-in 200ms cubic-bezier(.22, 1, .36, 1); }
+}
+
+@keyframes week-goal-drawer-in {
+  from { transform: translateY(100%); }
+}

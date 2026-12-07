@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { conceptSchema, conceptPacket, limitConceptStrength } from './trendwatch-concepts.mjs'
 import { criteriaScore } from './priority-score.mjs'
-import { fingerprint, validScore } from './trendwatch-contract.mjs'
+import { fingerprint, selectedBucket, validScore } from './trendwatch-contract.mjs'
 
 export const quickScore = z.number().finite().min(0).max(10)
 export const quickReviewSchema = z.object({
@@ -13,7 +13,7 @@ export const quickReviewSchema = z.object({
     relatedTasks: z.array(z.object({itemId:z.string().min(1).max(200),reason:z.string().trim().min(1).max(120)}).strict()).max(3),
   }).strict(),
 }).strict()
-export const quickConfirmationSchema = z.object({requestId:z.uuid(),jobId:z.uuid(),score:quickScore,matrixBucket:z.enum(['take-next','need-finish','research-next','automate','need-clarify']).nullable().optional(),expectedMatrixBucket:z.enum(['take-next','need-finish','research-next','automate','need-clarify']).nullable().optional()}).strict()
+export const quickConfirmationSchema = z.object({requestId:z.uuid(),jobId:z.uuid(),score:quickScore,matrixBucket:selectedBucket.nullable().optional(),expectedMatrixBucket:selectedBucket.nullable().optional()}).strict()
 export const draftInputSchema=z.object({title:z.string().trim().min(12).max(500),body:z.string().max(4000)}).strict()
 export const draftReviewSchema=z.object({question:z.string().trim().min(1).max(180).nullable()}).strict()
 export function draftPacket(job){
@@ -265,7 +265,8 @@ export function validateQuickReview(raw,job,sources,web=null) {
       if(job.priorityPolicy==='criteria-v2')validateBasis(entry,job,sources,input)
       seen.add(entry.criterionId)
     }
-    const score=criteriaScore(Object.fromEntries(scores.map(s=>[s.criterionId,s.value])),criteria)
+    // Research distinguishes an evidenced zero from a criterion with no evidence.
+    const score=criteriaScore(Object.fromEntries(scores.map(s=>[s.criterionId,s.value])),criteria,{includeZero:true})
     if(score===null&&job.priorityPolicy!=='criteria-v2')throw new Error('INVALID_CRITERIA_SCORES')
     input.recommendation.score=score
     if(job.priorityPolicy==='criteria-v2')input.recommendation.preliminary=scores.some(s=>s.value===null)

@@ -28,7 +28,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    env: { FUNBAN_E2E_TRENDWATCH: '1' },
+    env: { FUNBAN_E2E_TRENDWATCH: '1', FUNBAN_TEST_MCP_TOKEN: 'e2e-only-token' },
     command: 'node tests/e2e-server.mjs',
     url: 'http://127.0.0.1:4174',
     reuseExistingServer: false,

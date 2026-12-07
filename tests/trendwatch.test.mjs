@@ -559,6 +559,20 @@ test('monthly review runs once, remains red until lead decision and preserves a 
  assert.equal((await x.service.get('task')).review.needsDecision,false)
  await x.service.confirm('task',{jobId:refreshed.id,requestId:randomUUID(),score:8,matrixBucket:'automate',expectedMatrixBucket:'take-next'},actor)
  assert.equal((await x.repository.read()).items[0].matrixBucket,'automate')
+ const customStage = 'stage-' + randomUUID()
+ const moveTo = (matrixBucket, expectedMatrixBucket) => x.service.confirm('task', {
+   jobId: refreshed.id, requestId: randomUUID(), score: 8, matrixBucket, expectedMatrixBucket,
+ }, actor)
+ await assert.rejects(moveTo(customStage, 'automate'), {statusCode:422})
+ await x.repository.mutate({action:'configure-stages'}, state => {
+   state.matrixStages = [{id:'unassigned',title:'Не разобрано',icon:'inbox',color:'neutral'},
+     {id:customStage,title:'Проверка',icon:'done',color:'green'}]
+   return {state,result:{}}
+ })
+ await moveTo(customStage, 'automate')
+ assert.equal((await x.repository.read()).items[0].matrixBucket,customStage)
+ await assert.rejects(moveTo('take-next', customStage), {statusCode:422})
+
  await x.service.confirm('task',{jobId:refreshed.id,requestId:randomUUID(),score:0},actor)
  assert.equal((await x.repository.read()).items[0].matrixBucket,null)
 })

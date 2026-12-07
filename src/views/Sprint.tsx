@@ -1,287 +1,166 @@
-import { useLayoutEffect, useRef, useState, type DragEvent } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Modal } from '../ui/Modal'
+import { Notification } from '../ui/Notifications'
+import catInFlames from '../assets/sprint/cat-in-flames.svg?raw'
+import droolingCats from '../assets/sprint/drooling-cats.svg?raw'
+import thinkingCat from '../assets/sprint/thinking-cat.svg?raw'
 import { AgentBadge } from '../AgentBadge'
-import { AssignedFace } from '../AssignedFace'
-import { AuthorMeta } from '../AuthorMeta'
 import { TaskNumber } from '../TaskNumber'
+import { AssigneeFilterDock, AssigneeFilters } from '../AssigneeFilters'
+import { useAssigneeFilters } from '../useAssigneeFilters'
+import { TaskCard } from '../TaskCard'
 import { cardDropBind } from '../card-drop'
 import { ReactionBar } from '../StickerBar'
 import { useStore } from '../store-context'
-import type { Item, Lane } from '../types'
+import { orderedCards } from '../sprint-order'
+import type { Item, SprintLane } from '../types'
 import { Icon } from '../ui/Icon'
+import { SprintLaneIcon } from '../ui/SprintLaneIcon'
+import { SprintGoalCards } from './SprintGoalCards'
+import { KanbanBoard, CardDragOutline } from './KanbanBoard'
+import { useDisclosure } from '../ui/useDisclosure'
+import './sprint.css'
 
-const columns: { lane: Lane; title: string; empty: string }[] = [
-  { lane: 'todo', title: 'Спринт', empty: 'Задачи на эту неделю появятся здесь.' },
-  { lane: 'doing', title: 'В работе', empty: 'Перетащите сюда то, что уже начали.' },
-  { lane: 'done', title: 'Готово', empty: 'Завершённые задачи ждут здесь.' },
+// Bundled SVGs inherit the selected board theme when rendered inline.
+const columns: { lane: SprintLane; title: string; empty: string; emptyArt: string }[] = [
+  { lane: 'todo', title: 'Спринт', empty: 'Задачи на эту неделю появятся здесь.', emptyArt: thinkingCat },
+  { lane: 'doing', title: 'В работе', empty: 'Перетащите сюда то, что уже начали.', emptyArt: catInFlames },
+  { lane: 'done', title: 'Готово', empty: 'Завершённые задачи ждут здесь.', emptyArt: droolingCats },
 ]
 
-const unassignedFilter = 'unassigned'
-
-export function Sprint({ onOpen }: { onOpen: (id: string) => void }) {
-  const { state, weekId, setGoal, toggleGoalClosed, moveItem, closeSprint } = useStore()
-  const [actionsOpen, setActionsOpen] = useState(false)
-  const [confirmClose, setConfirmClose] = useState(false)
-  const [assigneeFilters, setAssigneeFilters] = useState<Set<string>>(() => new Set())
-  const [goalDraft, setGoalDraft] = useState('')
-  const [goalFocused, setGoalFocused] = useState(false)
-  const boardRef = useRef<HTMLDivElement>(null)
-  const goalRef = useRef<HTMLTextAreaElement>(null)
+export function Sprint({ mobileSprintName, assigneeDock, visible, mobile, onOpen }: {
+  mobileSprintName?: ReactNode
+  assigneeDock?: HTMLDivElement | null
+  visible: boolean
+  mobile: boolean
+  onOpen: (id: string) => void
+}) {
+  const { state, syncStatus, weekId, liveWeek, setGoalResult, toggleGoalClosed, placeCard, moveItem, closeSprint } = useStore()
+  const closeDialog = useRef<HTMLDialogElement>(null)
+  const [dismissedClosedWeek, setDismissedClosedWeek] = useState<string | null>(null)
+  const filters = useAssigneeFilters()
   const sprint = state.sprints.find((candidate) => candidate.id === weekId)
+  const returnToBacklog = liveWeek && sprint && !sprint.closed
+    ? (id: string) => moveItem(id, 'backlog', null)
+    : undefined
   const inSprint = state.items.filter((item) => item.sprintId === weekId && item.lane !== 'archive')
-  const filtersActive = assigneeFilters.size > 0
-  const visibleInSprint = filtersActive
-    ? inSprint.filter((item) => assigneeFilters.has(item.assigneeId ?? unassignedFilter))
-    : inSprint
-
-  useLayoutEffect(() => {
-    const goal = goalRef.current
-    if (!goal) return
-
-    goal.style.height = 'auto'
-    goal.style.height = `${goal.scrollHeight}px`
-  }, [goalDraft, sprint?.goal, weekId])
-
-  function onDrop(lane: Lane, event: DragEvent) {
-    const id = event.dataTransfer.getData('text/id')
-    if (id) moveItem(id, lane, weekId)
-  }
-
-  function scrollLane(lane: Lane) {
-    boardRef.current?.querySelector<HTMLElement>(`[data-lane="${lane}"]`)?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'nearest',
-      inline: 'start',
-    })
-  }
-
-  function toggleAssigneeFilter(id: string) {
-    setAssigneeFilters((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
+  const filtersActive = filters.selected.size > 0
+  const visibleInSprint = inSprint.filter(filters.matches)
+  const closeButton = !sprint?.closed && <button type="button"
+    className={mobile ? 'icon-button sprint-close-icon' : 'secondary-button sprint-close-button'}
+    aria-label={mobile ? 'Закрыть спринт' : undefined} title={mobile ? 'Закрыть спринт' : undefined}
+    aria-haspopup="dialog" onClick={() => closeDialog.current?.showModal()}>
+    <Icon name="archive" size={mobile ? 20 : 16} />{!mobile && 'Закрыть спринт'}
+  </button>
 
   return (
-    <section className="page sprint-page">
-      <div className="sprint-summary">
-        <div className="goal-field">
-          <span className="eyebrow">Цель недели</span>
-          <textarea
-            ref={goalRef}
-            value={goalFocused ? goalDraft : (sprint?.goal ?? '')}
-            onFocus={() => {
-              setGoalDraft(sprint?.goal ?? '')
-              setGoalFocused(true)
-            }}
-            onBlur={() => setGoalFocused(false)}
-            onChange={(event) => {
-              setGoalDraft(event.target.value)
-              setGoal(event.target.value)
-            }}
-            rows={1}
-            aria-label="Цель недели"
-            placeholder="1-2 результата за спринт от команды, которым можем поделиться"
-          />
-        </div>
-        <div className="summary-actions">
-          <button
-            type="button"
-            className={`goal-status${sprint?.goalClosed ? ' complete' : ''}`}
-            onClick={toggleGoalClosed}
-          >
-            <Icon name="check" />
-            {sprint?.goalClosed ? 'Цель закрыта' : 'Отметить результат'}
-          </button>
-          <div className="menu-wrap">
-            <button
-              type="button"
-              className="icon-button"
-              onClick={() => setActionsOpen((open) => !open)}
-              aria-label="Действия со спринтом"
-              aria-expanded={actionsOpen}
-            >
-              <Icon name="more" />
-            </button>
-            {actionsOpen ? (
-              <div className="action-menu">
-                <button
-                  type="button"
-                  className="danger-text"
-                  onClick={() => {
-                    setActionsOpen(false)
-                    setConfirmClose(true)
-                  }}
-                >
-                  Закрыть спринт…
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      {sprint?.closed ? (
-        <div className="inline-notice">
-          <Icon name="check" />
-          Этот спринт закрыт. Незавершённые задачи перенесены на следующую неделю.
-        </div>
-      ) : null}
-
-      <div className="assignee-filters" role="group" aria-label="Фильтр по исполнителям">
-        <div className="assignee-filter-list">
-          <button
-            type="button"
-            className={`assignee-filter all${filtersActive ? '' : ' active'}`}
-            aria-label="Показать все задачи"
-            aria-pressed={!filtersActive}
-            onClick={() => setAssigneeFilters(new Set())}
-          >
-            Все
-          </button>
-          {state.members.map((member) => {
-            const active = assigneeFilters.has(member.id)
-            return (
-              <button
-                type="button"
-                key={member.id}
-                className={`assignee-filter${active ? ' active' : ''}`}
-                aria-label={`Фильтр по исполнителю: ${member.name}`}
-                aria-pressed={active}
-                onClick={() => toggleAssigneeFilter(member.id)}
-              >
-                <span>{member.name}</span>
-              </button>
-            )
-          })}
-          <button
-            type="button"
-            className={`assignee-filter${assigneeFilters.has(unassignedFilter) ? ' active' : ''}`}
-            aria-label="Фильтр: без исполнителя"
-            aria-pressed={assigneeFilters.has(unassignedFilter)}
-            onClick={() => toggleAssigneeFilter(unassignedFilter)}
-          >
-            <span>Без исполнителя</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="lane-tabs" aria-label="Колонки спринта">
-        {columns.map((column) => (
-          <button type="button" key={column.lane} onClick={() => scrollLane(column.lane)}>
-            {column.title}
-            <span>{visibleInSprint.filter((item) => item.lane === column.lane).length}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="board" ref={boardRef}>
-        {columns.map((column) => {
-          const items = visibleInSprint.filter((item) => item.lane === column.lane)
-          return (
-            <section
-              key={column.lane}
-              className="board-column"
-              data-lane={column.lane}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => onDrop(column.lane, event)}
-            >
-              <header className="column-head">
-                <h2>{column.title}</h2>
-                <span>{items.length}</span>
-              </header>
-              <div className="column-list">
-                {items.map((item) => (
-                  <SprintCard key={item.id} item={item} lane={column.lane} onOpen={onOpen} />
-                ))}
-                {!items.length ? (
-                  <div className="column-empty">
-                    {filtersActive ? 'У выбранных исполнителей здесь нет задач.' : column.empty}
-                  </div>
-                ) : null}
-              </div>
-            </section>
-          )
-        })}
-      </div>
-
-      {confirmClose ? (
-        <div className="confirm-backdrop" onClick={() => setConfirmClose(false)}>
-          <div className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="close-sprint-title" onClick={(event) => event.stopPropagation()}>
-            <span className="confirm-icon"><Icon name="archive" /></span>
-            <h2 id="close-sprint-title">Закрыть этот спринт?</h2>
-            <p>Готовые задачи уйдут в архив, остальные — в спринт следующей недели.</p>
-            <div className="dialog-actions">
-              <button type="button" className="secondary-button" onClick={() => setConfirmClose(false)}>
-                Отмена
-              </button>
-              <button
-                type="button"
-                className="danger-button"
-                onClick={() => {
-                  closeSprint()
-                  setConfirmClose(false)
-                }}
-              >
-                Закрыть спринт
-              </button>
+    <>
+      <SprintGoalCards
+        key={weekId}
+        weekStart={weekId}
+        sprint={sprint}
+        mobileSprintName={mobileSprintName}
+        onChange={setGoalResult}
+        onToggleComplete={toggleGoalClosed}
+      />
+      {assigneeDock && createPortal(<AssigneeFilterDock filters={filters} />, assigneeDock)}
+      <section className="app-main view-enter">
+        {assigneeDock === undefined && <>
+          <div className="summary-actions">
+            <div className="sprint-tools">
+              <AssigneeFilters filters={filters} />
+              {!mobile && closeButton}
             </div>
           </div>
-        </div>
-      ) : null}
-    </section>
+          <hr className="sprint-tools-divider" />
+        </>}
+        {visible && sprint?.closed && syncStatus === 'saved' && dismissedClosedWeek !== weekId &&
+          <Notification tone="success" message="Этот спринт закрыт. Незавершённые задачи перенесены на следующую неделю."
+            onDismiss={() => setDismissedClosedWeek(weekId)} />}
+
+        <KanbanBoard
+          label="Колонки спринта"
+          laneAction={mobile && (sprint?.closed ? (
+            <span className="sprint-close-icon" role="img" aria-label="Спринт закрыт" title="Спринт закрыт">
+              <Icon name="lock" size={20} />
+            </span>
+          ) : closeButton)}
+          disabled={!sprint || sprint.closed}
+          transfer={!mobile && returnToBacklog ? { week: weekId, move: returnToBacklog } : undefined}
+          placeCard={placeCard}
+          columns={columns.map(column => ({
+            lane: column.lane,
+            title: column.title,
+            icon: <SprintLaneIcon lane={column.lane} />,
+            items: orderedCards(visibleInSprint.filter(item => item.lane === column.lane), sprint?.cardOrder?.[column.lane]),
+            empty: <>
+              {!filtersActive && <span className="column-empty-art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: column.emptyArt }} />}
+              <span className="column-empty-copy">{filtersActive ? 'У выбранных исполнителей здесь нет задач.' : column.empty}</span>
+            </>,
+          }))}
+          renderCard={(item, index, { lane, items }) => <SprintCard item={item} lane={lane} onOpen={onOpen} onReturnToBacklog={returnToBacklog}
+            moveUpBefore={sprint?.closed ? undefined : items[index - 1]?.id}
+            moveDownBefore={!sprint?.closed && index + 1 < items.length ? items[index + 2]?.id ?? null : undefined} />}
+        />
+
+        <Modal ref={closeDialog} role="alertdialog" aria-labelledby="close-sprint-title"
+          onBackdrop={() => closeDialog.current?.close()}>
+          <header className="modal-header"><h2 id="close-sprint-title">Закрыть этот спринт?</h2></header>
+          <div className="modal-body">
+            <p className="modal-copy">Готовые задачи уйдут в архив, остальные — в спринт следующей недели.</p>
+          </div>
+          <footer className="modal-footer">
+            <button type="button" className="secondary-button" onClick={() => closeDialog.current?.close()}>Отмена</button>
+            <button type="button" className="danger-button" onClick={() => {
+              closeSprint()
+              closeDialog.current?.close()
+            }}>Закрыть спринт</button>
+          </footer>
+        </Modal>
+      </section>
+    </>
   )
 }
 
 function SprintCard({
   item,
   lane,
+  moveUpBefore,
+  moveDownBefore,
   onOpen,
+  onReturnToBacklog,
 }: {
   item: Item
-  lane: Lane
+  lane: SprintLane
+  moveUpBefore?: string
+  moveDownBefore?: string | null
   onOpen: (id: string) => void
+  onReturnToBacklog?: (id: string) => void
 }) {
-  const { state, assignItem, moveItem, weekId, carryOver, toggleReaction } = useStore()
-  const [menuOpen, setMenuOpen] = useState(false)
-  const owner = state.members.find((member) => member.id === item.assigneeId)
+  const { assignItem, moveItem, placeCard, weekId, carryOver, toggleReaction } = useStore()
+  const { open: menuOpen, setOpen: setMenuOpen, root: menuRoot } = useDisclosure()
   const cardDrop = cardDropBind(
+    item.id,
     (memberId, from) => assignItem(item.id, memberId, from),
-    (sticker) => {
-      const mine = item.stickers.some(
-        (placed) => placed.sticker === sticker && placed.by === state.currentMemberId,
-      )
-      if (!mine) toggleReaction(item.id, sticker)
-    },
+    (sticker) => toggleReaction(item.id, sticker, 'add'),
   )
 
+  function reorder(beforeId: string | null) {
+    placeCard(item.id, lane, beforeId)
+    setMenuOpen(false)
+    menuRoot.current?.querySelector('button')?.focus({ preventScroll: true })
+  }
+
   return (
-    <article
-      className={`task-card item-drop-zone${menuOpen ? ' menu-open' : ''}`}
-      draggable
-      onDragStart={(event) => {
-        if ((event.target as HTMLElement).closest('button, input, textarea, select, .task-number')) {
-          event.preventDefault()
-          return
-        }
-        event.dataTransfer.setData('text/id', item.id)
-        event.dataTransfer.effectAllowed = 'move'
-      }}
-      onDragEnter={cardDrop.onDragEnter}
-      onDragOver={cardDrop.onDragOver}
-      onDragLeave={cardDrop.onDragLeave}
-      onDrop={cardDrop.onDrop}
-    >
-      <TaskNumber number={item.number} />
-      <div className="task-card-top">
-        <div className="task-title-line">
-          <button type="button" className="task-title" onClick={() => onOpen(item.id)}>
-            {item.title}
-          </button>
-          <AgentBadge item={item} compact />
-        </div>
-        <div className="menu-wrap">
+    <TaskCard
+      item={item}
+      onOpen={onOpen}
+      className={`item-drop-zone${menuOpen ? ' menu-open' : ''}`}
+      {...cardDrop}
+      outline={<CardDragOutline />}
+      action={
+        <div className="menu-wrap" ref={menuRoot}>
           <button
             type="button"
             className="icon-button subtle"
@@ -293,6 +172,24 @@ function SprintCard({
           </button>
           {menuOpen ? (
             <div className="action-menu card-menu">
+              {onReturnToBacklog && (
+                <button type="button" onClick={() => {
+                  setMenuOpen(false)
+                  onReturnToBacklog(item.id)
+                }}>
+                  <Icon name="backlog" size={16} /> В бэклог
+                </button>
+              )}
+              {moveUpBefore !== undefined && (
+                <button type="button" onClick={() => reorder(moveUpBefore)}>
+                  <Icon name="arrow-up" size={16} /> Выше в колонке
+                </button>
+              )}
+              {moveDownBefore !== undefined && (
+                <button type="button" onClick={() => reorder(moveDownBefore)}>
+                  <Icon name="arrow-down" size={16} /> Ниже в колонке
+                </button>
+              )}
               {columns
                 .filter((column) => column.lane !== lane)
                 .map((column) => (
@@ -304,6 +201,7 @@ function SprintCard({
                       setMenuOpen(false)
                     }}
                   >
+                    <Icon name={column.lane} size={16} />
                     В «{column.title}»
                   </button>
                 ))}
@@ -315,28 +213,21 @@ function SprintCard({
                     setMenuOpen(false)
                   }}
                 >
+                  <Icon name="calendar" size={16} />
                   На следующую неделю
                 </button>
               ) : null}
             </div>
           ) : null}
         </div>
-      </div>
-      {item.body ? <p className="task-preview">{item.body}</p> : null}
-      <div className="task-card-bottom">
+      }
+      footer={<>
         <div className="task-people">
-          {owner ? (
-            <div className="owner-chip">
-              <AssignedFace itemId={item.id} member={owner} />
-              <span>{owner.name}</span>
-            </div>
-          ) : (
-            <span className="unassigned">Без исполнителя</span>
-          )}
-          <AuthorMeta item={item} members={state.members} actors={state.actors} compact />
+          <TaskNumber number={item.number} />
+          <AgentBadge item={item} />
         </div>
-        <ReactionBar item={item} compact />
-      </div>
-    </article>
+        <ReactionBar item={item} compact escapeClipping collapseOverflow />
+      </>}
+    />
   )
 }

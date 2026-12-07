@@ -240,7 +240,7 @@ async function handleRequest(req, res) {
       if (memberId === undefined) {
         return json(422, { error: 'Обновите страницу Funban, чтобы выбрать участника команды перед выпуском токена.' })
       }
-      if (typeof memberId !== 'string' || !(await mcpTokenMembers()).some(member => member.id === memberId)) {
+      if (memberId !== null && (typeof memberId !== 'string' || !(await mcpTokenMembers()).some(member => member.id === memberId))) {
         return json(422, { error: 'Выберите участника команды.' })
       }
       const { lifetimeMinutes } = input

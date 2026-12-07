@@ -240,16 +240,20 @@ test('personal tokens are private, persistent, attributed and revocable without 
   const legacy = createMcpTokenStore(stateFile).issue({ id: 'portal:preview-lily', name: 'Лиля' }, 'Старый токен')
   const lily = await issue('lily', 'm2', 15)
   const lilyOther = await issue('lily', 'm1')
+  const unassigned = await issue('lily', null, 24 * 60)
   const ivan = await issue('ivan', 'm2')
   const storedPath = `${stateFile}.mcp-tokens.json`
   const stored = fs.readFileSync(storedPath, 'utf8')
-  assert.ok([lily, lilyOther, ivan, legacy].every(({ token }) => !stored.includes(token)))
+  assert.ok([lily, lilyOther, unassigned, ivan, legacy].every(({ token }) => !stored.includes(token)))
+  const storedUnassigned = JSON.parse(stored).find(record => record.id === unassigned.id)
+  assert.equal(storedUnassigned.unassignedAuthor, true)
+  assert.equal(Object.hasOwn(storedUnassigned, 'memberId'), false)
   assert.equal(fs.statSync(storedPath).mode & 0o777, 0o600)
   const details = ({ id, name, createdAt, expiresAt, memberId }) => ({
-    id, name, createdAt, expiresAt, ...(memberId ? { memberId } : {}),
+    id, name, createdAt, expiresAt, ...(memberId !== undefined ? { memberId } : {}),
   })
   assert.deepEqual(await request('lily').then(response => response.json()), {
-    tokens: [details(lilyOther), details(lily), details(legacy)],
+    tokens: [details(unassigned), details(lilyOther), details(lily), details(legacy)],
     memberIds: ['m1', 'm2'],
   })
   assert.equal((await request('ivan', `api/mcp/tokens/${lily.id}`, { method: 'DELETE' })).status, 404)
@@ -266,8 +270,8 @@ test('personal tokens are private, persistent, attributed and revocable without 
     return client
   }
 
-  const [lilyClient, lilyOtherClient, ivanClient, legacyClient] = await Promise.all(
-    [lily, lilyOther, ivan, legacy].map(({ token }) => connect(token)),
+  const [lilyClient, lilyOtherClient, ivanClient, legacyClient, unassignedClient] = await Promise.all(
+    [lily, lilyOther, ivan, legacy, unassigned].map(({ token }) => connect(token)),
   )
   const createTask = (client, title) => client.callTool({
     name: 'create_task',
@@ -280,22 +284,27 @@ test('personal tokens are private, persistent, attributed and revocable without 
   const lilyOtherTask = await createTask(lilyOtherClient, 'Задача от второго участника')
   const ivanTask = await createTask(ivanClient, 'Личная задача Вани')
   const legacyTask = await createTask(legacyClient, 'Задача со старым токеном')
+  const unassignedTask = await createTask(unassignedClient, 'Задача от агента без автора')
   const retry = await createTask(lilyClient, 'Личная задача Лили')
   assert.equal(retry.task.id, lilyTask.task.id)
-  assert.equal(new Set([lilyTask, lilyOtherTask, ivanTask, legacyTask].map(({ task }) => task.id)).size, 4)
+  assert.equal(new Set([lilyTask, lilyOtherTask, ivanTask, legacyTask, unassignedTask].map(({ task }) => task.id)).size, 5)
   const state = await request('lily', 'api/state').then(response => response.json())
   assert.equal(state.items.find(item => item.id === lilyTask.task.id)?.authorId, 'm2')
   assert.equal(state.items.find(item => item.id === lilyOtherTask.task.id)?.authorId, 'm1')
   assert.equal(state.items.find(item => item.id === ivanTask.task.id)?.authorId, 'm2')
   assert.equal(state.items.find(item => item.id === legacyTask.task.id)?.authorId, 'portal:preview-lily')
+  assert.equal(state.items.find(item => item.id === unassignedTask.task.id)?.authorId, null)
   const audit = fs.readFileSync(`${stateFile}.audit.jsonl`, 'utf8').trim().split('\n').map(line => JSON.parse(line))
   const lilyAction = audit.find(entry => entry.taskIds.includes(lilyTask.task.id))
   assert.equal(lilyAction?.actorId, 'portal:preview-lily')
   assert.equal(lilyAction?.mcpMemberId, 'm2')
+  const unassignedAction = audit.find(entry => entry.taskIds.includes(unassignedTask.task.id))
+  assert.equal(unassignedAction?.actorId, 'portal:preview-lily')
+  assert.equal(unassignedAction?.mcpMemberId, null)
 
   assert.equal((await request('lily', `api/mcp/tokens/${lily.id}`, { method: 'DELETE' })).status, 204)
   assert.deepEqual(await request('lily').then(response => response.json()), {
-    tokens: [details(lilyOther), details(legacy)],
+    tokens: [details(unassigned), details(lilyOther), details(legacy)],
     memberIds: ['m1', 'm2'],
   })
   const revoked = () => request(null, 'mcp', { headers: { Authorization: `Bearer ${lily.token}` } })

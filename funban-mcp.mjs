@@ -478,7 +478,7 @@ export function createFunbanMcpHandler({ repository, reactions, publicUrl, timeZ
                 parentId: parent?.id ?? null,
                 relatedIds,
                 assigneeId: assignee?.id ?? null,
-                authorId: mcpMemberId ?? actor?.id ?? null,
+                authorId: mcpMemberId === undefined ? actor?.id ?? null : mcpMemberId,
                 scores: validateScores(state, input.scores),
                 attachments,
                 stickers: [],

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Avatar } from './Avatar'
+import { UnknownFace, unknownAssigneeName } from './UnknownAssignee'
 import { fetchBoard } from './portal-session'
 import { useStore } from './store-context'
 import { CopyTextButton } from './ui/CopyTextButton'
@@ -12,10 +13,9 @@ import './mcp-tokens.css'
 const tokensUrl = '/api/mcp/tokens'
 const tokenDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' })
 const { maxLifetimeDays, maxNameLength } = tokenPolicy
-const minutesPerUnit = { minutes: 1, hours: 60, days: 24 * 60 }
-type LifetimeUnit = keyof typeof minutesPerUnit
+const minutesPerDay = 24 * 60
 
-type TokenDetails = { id: string; name: string; createdAt: number; expiresAt: number; memberId?: string }
+type TokenDetails = { id: string; name: string; createdAt: number; expiresAt: number; memberId?: string | null }
 type IssuedToken = TokenDetails & { token: string }
 type TokenList = { tokens: TokenDetails[]; memberIds: string[] }
 
@@ -46,7 +46,6 @@ export function McpTokens() {
   const [memberId, setMemberId] = useState('')
   const [name, setName] = useState('')
   const [duration, setDuration] = useState(String(maxLifetimeDays))
-  const [unit, setUnit] = useState<LifetimeUnit>('days')
   const [now, setNow] = useState(Date.now)
   const [issued, setIssued] = useState<IssuedToken | null>(null)
   const [confirmation, setConfirmation] = useState<string | null>(null)
@@ -61,15 +60,18 @@ export function McpTokens() {
   const dialogId = useId()
   const team = members.filter(member => memberIds.includes(member.id))
   const recipient = team.find(member => member.id === memberId)
-  const maxDuration = maxLifetimeDays * minutesPerUnit.days / minutesPerUnit[unit]
   const durationValue = Number(duration)
-  const validDuration = Number.isInteger(durationValue) && durationValue >= 1 && durationValue <= maxDuration
+  const validDuration = /^[0-9]+$/.test(duration) && durationValue >= 1 && durationValue <= maxLifetimeDays
+  const canIssue = (!memberId || Boolean(recipient)) && Boolean(name.trim()) && validDuration && !pending
   const hasTokens = Boolean(tokens?.length)
-  const memberOptions = team.map(member => ({
-    value: member.id,
-    label: member.name.trim() || 'Без имени',
-    visual: <Avatar member={member} size="sm" />,
-  }))
+  const memberOptions = [
+    { value: '', label: unknownAssigneeName, visual: <UnknownFace /> },
+    ...team.map(member => ({
+      value: member.id,
+      label: member.name.trim() || 'Без имени',
+      visual: <Avatar member={member} size="sm" />,
+    })),
+  ]
 
   useEffect(() => {
     const controller = new AbortController()
@@ -107,14 +109,13 @@ export function McpTokens() {
     setMemberId('')
     setName('')
     setDuration(String(maxLifetimeDays))
-    setUnit('days')
     setIssueError('')
     issueDialog.current?.showModal()
     nameInput.current?.focus()
   }
 
   async function issueToken() {
-    if (!recipient || !name.trim() || !validDuration || pending) return
+    if (!canIssue) return
     setPending(true)
     setError('')
     setIssueError('')
@@ -124,7 +125,7 @@ export function McpTokens() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: name.trim(), memberId: recipient.id, lifetimeMinutes: durationValue * minutesPerUnit[unit],
+          name: name.trim(), memberId: recipient?.id ?? null, lifetimeMinutes: durationValue * minutesPerDay,
         }),
       })
       const { token, ...record }: IssuedToken = await response.json()
@@ -156,7 +157,7 @@ export function McpTokens() {
     <div className="mcp-token-header">
       <h3 className="settings-page-title">Токены MCP</h3>
       <button ref={issueButton} type="button" className="secondary-button compact-button" aria-haspopup="dialog"
-        disabled={tokens === null || pending || issued !== null || !team.length} onClick={openIssueDialog}>
+        disabled={tokens === null || pending || issued !== null} onClick={openIssueDialog}>
         <Icon name="plus" size={16} /> Выпустить токен
       </button>
     </div>
@@ -171,12 +172,6 @@ export function McpTokens() {
       }}>
         <header className="modal-header">
           <h2 id={`${dialogId}-title`}>Выпустить MCP-токен?</h2>
-          <Select className="mcp-member-picker" ariaLabel="Участник команды" value={recipient?.id ?? ''}
-            options={memberOptions} disabled={pending} visualOnly={{ placeholder: <Icon name="team" size={17} /> }}
-            onValueChange={value => {
-              setMemberId(value)
-              setIssueError('')
-            }} />
         </header>
         <div className="modal-body modal-fields">
           <div className="modal-field">
@@ -188,36 +183,39 @@ export function McpTokens() {
                 setIssueError('')
               }} />
           </div>
-          <fieldset>
-            <legend>Срок действия</legend>
-            <div className="mcp-lifetime-fields">
-              <input className="modal-input" aria-label="Длительность" type="number" inputMode="numeric"
-                min={1} max={maxDuration} step={1} required disabled={pending} value={duration}
-                aria-invalid={Boolean(duration) && !validDuration}
-                aria-describedby={duration && !validDuration ? `${dialogId}-duration-error` : undefined}
-                onChange={event => {
-                  setDuration(event.currentTarget.value)
+          <div className="mcp-issue-fields">
+            <div className="modal-field">
+              <label htmlFor={`${dialogId}-author`}>От чьего имени</label>
+              <Select id={`${dialogId}-author`} className="mcp-member-picker" ariaLabel="От чьего имени"
+                value={memberId} options={memberOptions} disabled={pending} showValueTitle
+                onValueChange={value => {
+                  setMemberId(value)
                   setIssueError('')
                 }} />
-              <select className="modal-input" aria-label="Единица времени" disabled={pending} value={unit}
-                onChange={event => {
-                  setUnit(event.currentTarget.value as LifetimeUnit)
-                  setIssueError('')
-                }}>
-                <option value="minutes">Минуты</option>
-                <option value="hours">Часы</option>
-                <option value="days">Дни</option>
-              </select>
             </div>
-            {duration && !validDuration && <p className="modal-caption mcp-token-error" id={`${dialogId}-duration-error`}>
-              Введите целое число от 1 до {maxDuration}.
-            </p>}
-          </fieldset>
+            <div className="modal-field">
+              <label htmlFor={`${dialogId}-duration`}>Срок действия</label>
+              <div className="mcp-duration-control">
+                <input id={`${dialogId}-duration`} className="modal-input" type="text" inputMode="numeric"
+                  aria-label="Срок действия в днях" required disabled={pending} value={duration}
+                  aria-invalid={Boolean(duration) && !validDuration}
+                  aria-describedby={duration && !validDuration ? `${dialogId}-duration-error` : undefined}
+                  onChange={event => {
+                    setDuration(event.currentTarget.value)
+                    setIssueError('')
+                  }} />
+                <span aria-hidden="true">дн.</span>
+              </div>
+              {duration && !validDuration && <p className="modal-caption mcp-token-error" id={`${dialogId}-duration-error`}>
+                Введите целое число от 1 до {maxLifetimeDays}.
+              </p>}
+            </div>
+          </div>
           {issueError && <p className="mcp-token-error" role="alert">{issueError}</p>}
         </div>
         <footer className="modal-footer">
           <button type="button" className="secondary-button" disabled={pending} onClick={() => issueDialog.current?.close()}>Отмена</button>
-          <button type="submit" className="primary-button" disabled={!recipient || !name.trim() || !validDuration || pending}>
+          <button type="submit" className="primary-button" disabled={!canIssue}>
             {pending ? 'Выпускаем…' : 'Выпустить токен'}
           </button>
         </footer>
@@ -253,7 +251,7 @@ export function McpTokens() {
               <div className="mcp-token-details">
                 <strong>{token.name} <code>{token.id.slice(0, 8)}</code></strong>
                 <div className="mcp-token-meta">
-                  {token.memberId && <span>{memberName}</span>}
+                  {token.memberId !== undefined && <span>{token.memberId === null ? unknownAssigneeName : memberName}</span>}
                   <time role="timer" dateTime={new Date(token.expiresAt).toISOString()} title={tokenDate.format(token.expiresAt)}>
                     Осталось {formatRemainingTime(token.expiresAt - now)}
                   </time>

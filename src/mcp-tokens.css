@@ -39,19 +39,29 @@
 .mcp-token-meta time { font-variant-numeric: tabular-nums; }
 .mcp-token-confirm { margin-block-start: 4px; color: var(--muted-strong); }
 .mcp-issue-dialog { --modal-width: 380px; }
-.mcp-member-picker { flex: none; width: auto; }
+.mcp-issue-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(7.5rem, .8fr); align-items: start; gap: 10px; }
 .mcp-member-picker .select-trigger {
-  gap: 4px;
-  padding-inline: 8px;
-  border-color: transparent;
-  background: var(--modal-fill);
+  justify-content: flex-start;
+  gap: 8px;
+  padding-inline: 10px;
+  border-color: var(--workspace-stroke);
+  background-color: var(--modal-fill);
+  font-size: var(--modal-font-size);
 }
 .mcp-member-picker .select-trigger:hover:not(:disabled),
 .mcp-member-picker.open .select-trigger { background: var(--surface-strong); }
-.mcp-member-picker .select-visual { display: grid; place-items: center; inline-size: 24px; block-size: 24px; color: var(--muted-strong); }
-.mcp-member-picker .select-visual .face.sm { width: 24px; height: 24px; border-width: 1px; }
-.mcp-member-picker .select-chevron { width: 14px; height: 14px; }
-.mcp-member-picker .select-popover[popover] { min-width: 10rem; position-area: bottom span-left; justify-self: end; }
-.mcp-lifetime-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-.mcp-lifetime-fields > * { min-width: 0; }
+.mcp-member-picker .select-visual { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; }
+.mcp-member-picker .select-visual .face { width: 24px; height: 24px; border-width: 1px; }
+.mcp-member-picker .select-chevron { width: 14px; height: 14px; margin-inline-start: auto; }
+.mcp-duration-control { position: relative; }
+.modal .mcp-duration-control .modal-input { padding-inline-end: 2.75rem; font-variant-numeric: tabular-nums; }
+.mcp-duration-control > span {
+  position: absolute;
+  inset-inline-end: 12px;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  color: var(--muted-strong);
+  font-size: var(--modal-font-size);
+  pointer-events: none;
+}
 .mcp-issue-dialog .modal-caption.mcp-token-error { color: var(--danger); }

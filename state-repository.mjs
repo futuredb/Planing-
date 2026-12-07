@@ -328,7 +328,7 @@ export function createStateRepository(stateFile, { onChange = () => {} } = {}) {
         const metadata = readMetadata(state)
 
         const requestKey = requestId && actor
-          ? JSON.stringify([actor.id, action, requestId, ...(mcpMemberId ? [mcpMemberId] : [])])
+          ? JSON.stringify([actor.id, action, requestId, ...(mcpMemberId !== undefined ? [mcpMemberId] : [])])
           : requestId
         const requestBucket = actor ? 'actorRequests' : 'requests'
         const requests = metadata[requestBucket] ?? {}
@@ -362,7 +362,7 @@ export function createStateRepository(stateFile, { onChange = () => {} } = {}) {
           fs.appendFileSync(auditFile, `${JSON.stringify({
             at: new Date(version).toISOString(), action, requestId: requestId ?? null,
             ...(actor ? { actorId: actor.id } : {}),
-            ...(mcpMemberId ? { mcpMemberId } : {}),
+            ...(mcpMemberId !== undefined ? { mcpMemberId } : {}),
             taskIds: outcome.touchedIds ?? [],
           })}\n`)
         } catch (error) { console.error('Funban audit log failed:', error.message) }

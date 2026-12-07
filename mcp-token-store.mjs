@@ -12,8 +12,14 @@ function digest(token) {
   return createHash('sha256').update(token).digest()
 }
 
-function metadata({ id, name, createdAt, expiresAt, memberId }) {
-  return { id, name, createdAt, expiresAt, ...(memberId ? { memberId } : {}) }
+function tokenMemberId(record) {
+  return record.unassignedAuthor ? null : record.memberId
+}
+
+function metadata(record) {
+  const { id, name, createdAt, expiresAt } = record
+  const memberId = tokenMemberId(record)
+  return { id, name, createdAt, expiresAt, ...(memberId !== undefined ? { memberId } : {}) }
 }
 
 export function createMcpTokenStore(stateFile, now = Date.now) {
@@ -36,6 +42,7 @@ export function createMcpTokenStore(stateFile, now = Date.now) {
       typeof record.actor?.name !== 'string' || typeof record.hash !== 'string' ||
       !/^[0-9a-f]{64}$/.test(record.hash) ||
       (record.memberId !== undefined && (typeof record.memberId !== 'string' || !record.memberId)) ||
+      (record.unassignedAuthor !== undefined && (record.unassignedAuthor !== true || record.memberId !== undefined)) ||
       !Number.isSafeInteger(record.createdAt) || !Number.isSafeInteger(record.expiresAt))) {
       throw new Error('Некорректное хранилище MCP-токенов')
     }
@@ -64,7 +71,9 @@ export function createMcpTokenStore(stateFile, now = Date.now) {
       const id = randomUUID()
       const token = `fbm_${id}.${randomBytes(32).toString('base64url')}`
       const record = {
-        id, name, actor, memberId, createdAt,
+        // Keep a missing member ID readable by older versions of the token store.
+        id, name, actor, createdAt,
+        ...(memberId === null ? { unassignedAuthor: true } : { memberId }),
         expiresAt: createdAt + lifetimeMinutes * 60_000, hash: digest(token).toString('hex'),
       }
       save([record, ...records])
@@ -82,7 +91,7 @@ export function createMcpTokenStore(stateFile, now = Date.now) {
       if (!id) return null
       const record = read().find(entry => entry.id === id)
       if (!record || record.expiresAt <= now() || !timingSafeEqual(digest(token), Buffer.from(record.hash, 'hex'))) return null
-      return { actor: record.actor, expiresAt: record.expiresAt, memberId: record.memberId }
+      return { actor: record.actor, expiresAt: record.expiresAt, memberId: tokenMemberId(record) }
     },
   }
 }

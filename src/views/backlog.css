@@ -213,7 +213,6 @@
   cursor: help;
 }
 
-.priority-review-countdown > span { min-inline-size: 6ch; text-align: end; }
 .priority-review-countdown:not(.is-due) > svg { visibility: hidden; }
 .priority-review-countdown.is-due { color: var(--warning); }
 .priority-review-countdown:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

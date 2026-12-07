@@ -85,7 +85,7 @@ test('остановка очереди и защита API',async({page})=>{
 test('review lifecycle UI: unscored tasks stay unreviewed, red attention and lead decisions preserve scores',async({page,isMobile},info)=>{
  const seed=createSeed(),base=seed.items[0],now=Date.now()
  seed.items=[
-  {...base,id:'due-task',title:'Задача на пересмотр',body:'Синтетическая проверка',lane:'backlog',sprintId:null,parentId:null,relatedIds:[],attachments:[],stickers:[],scores:{},priorityScore:5,matrixBucket:'research-next',priorityReview:{reviewedAt:now-31*86400000}},
+  {...base,id:'due-task',title:'Задача на пересмотр',body:'Синтетическая проверка',lane:'backlog',sprintId:null,parentId:null,relatedIds:[],attachments:[],stickers:[],scores:{},priorityScore:5,matrixBucket:'research-next',priorityReview:{reviewedAt:now-38*86400000}},
   {...base,id:'zero-task',title:'Нулевой приоритет',body:'',lane:'backlog',sprintId:null,parentId:null,relatedIds:[],attachments:[],stickers:[],scores:{},priorityScore:0,matrixBucket:'take-next'},
   {...base,id:'unknown-task',title:'Без оценки',body:'',lane:'backlog',sprintId:null,parentId:null,relatedIds:[],attachments:[],stickers:[],scores:{},priorityScore:undefined,matrixBucket:'take-next'},
  ]
@@ -98,16 +98,19 @@ test('review lifecycle UI: unscored tasks stay unreviewed, red attention and lea
  if (isMobile) await researchColumn.click()
  const due=page.locator('.matrix-card').filter({has:page.getByRole('button',{name:'Задача на пересмотр',exact:true})})
  await expect(due).toHaveClass(/priority-review-needed/)
- await expect(due.locator('.priority-review-countdown')).toHaveText('13 дн.')
+ await expect(due.locator('.priority-review-countdown')).toHaveText('6 дн.')
  await expect(due.locator('.priority-review-countdown')).toHaveAttribute('aria-label',/Нужен пересмотр.*До переноса/)
  const layout=await due.evaluate(e=>{
   const rect=(selector:string)=>e.querySelector(selector)!.getBoundingClientRect()
   const timer=rect('.priority-review-countdown'),title=rect('.backlog-title'),reaction=rect('.reaction-wrap'),score=rect('.backlog-score-pair'),meta=rect('.matrix-card-meta')
   const separate = (a:DOMRect,b:DOMRect) => a.right<=b.left || a.bottom<=b.top || b.bottom<=a.top
+  const timerText = document.createRange()
+  timerText.selectNodeContents(e.querySelector('.priority-review-countdown > span')!)
+  const iconGap = timerText.getBoundingClientRect().left - rect('.priority-review-countdown > svg').right
   return {timerRight:timer.left>=title.right, footerBelowTitle:Math.min(meta.top,reaction.top,score.top)>=title.bottom,
-    controlsFit:separate(meta,reaction)&&separate(reaction,score)}
+    controlsFit:separate(meta,reaction)&&separate(reaction,score),iconNearText:iconGap>=0&&iconGap<=5}
  })
- expect(layout).toEqual({timerRight:true,footerBelowTitle:true,controlsFit:true})
+ expect(layout).toEqual({timerRight:true,footerBelowTitle:true,controlsFit:true,iconNearText:true})
  if (isMobile) await unassignedColumn.click()
  await expect(page.locator('.matrix-unassigned')).toContainText('Не разобрано')
  await expect(page.locator('.matrix-unassigned .matrix-card')).toHaveCount(2)

@@ -1,7 +1,7 @@
 import { getOverflowAncestors } from '@floating-ui/dom'
 import type { Editor } from '@tiptap/core'
 import { GripVertical } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 
 type Row = { index: number; top: number; bottom: number; center: number; empty: boolean; element: HTMLElement }
@@ -57,7 +57,8 @@ export function DescriptionBlockHandles({ editor, writing, markdown, disabled, o
     hovered.current = next ?? null
   }
 
-  useLayoutEffect(() => {
+  // On a cold lazy mount the parent ref is attached after child layout effects.
+  useEffect(() => {
     const root = writing.current
     if (!root || editor.isDestroyed) return
     const inMarkdown = markdown !== null

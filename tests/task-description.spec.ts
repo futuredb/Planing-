@@ -109,6 +109,11 @@ test('оформленный Markdown, исходник и чек-лист со�
 
 test('разделитель из меню можно перетащить в конец описания', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
+  // Exercise the first mount after Suspense has shown its loading state.
+  await page.route('**/TaskDescription-*.js', async route => {
+    await page.getByText('Загружаем описание…', { exact: true }).waitFor()
+    await route.continue()
+  }, { times: 1 })
   const { description, editor, saved } = await openTask(page, 'Сначала\n\nПотом')
   await expect(description.getByRole('button', { name: /Переместить блок/ })).toHaveCount(2)
   await editor.locator('p').first().click()

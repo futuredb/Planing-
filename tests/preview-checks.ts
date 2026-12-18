@@ -89,8 +89,9 @@ async function run() {
     await reset()
     const { tools } = await rpc('tools/list')
     const names = tools.map((tool: { name: string }) => tool.name).sort()
-    const expected = ['create_task', 'get_context', 'get_task_image', 'get_telegram_reaction',
-      'import_telegram_reaction', 'link_tasks', 'list_sprint_tasks', 'search_tasks', 'update_task']
+    const expected = ['create_column', 'create_task', 'get_context', 'get_sprint', 'get_task', 'get_task_image',
+      'get_telegram_reaction', 'import_telegram_reaction', 'link_tasks', 'list_columns', 'list_sprint_tasks',
+      'list_sprints', 'list_tasks', 'search_tasks', 'set_week_goal', 'update_task']
     assert(JSON.stringify(names) === JSON.stringify(expected), 'Список инструментов')
     const context = toolJson(await rpc('tools/call', { name: 'get_context', arguments: {} }))
     assert(context.members.length === 5, 'Участники')

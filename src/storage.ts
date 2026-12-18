@@ -1,4 +1,4 @@
-import { defaultMatrixStages, incomingStage, withUnassignedStage } from './matrix-stages'
+import { boardColumns } from '../board-fields.mjs'
 import { criteriaScore } from '../priority-score.mjs'
 import { MAX_STATE_REQUEST_BYTES } from '../state-transport.mjs'
 import { DEFAULT_AVATARS } from './member'
@@ -175,16 +175,10 @@ function migrateRoleSettings(state: AppState): RoleSetting[] {
 function migrate(state: AppState): AppState {
   const members = migrateMembers(state)
   const memberIds = members.map((m) => m.id)
-  const stages = withUnassignedStage(state.matrixStages ?? defaultMatrixStages)
-  const migrateInbox = !state.inboxColumnMigrated && !stages.some(stage => stage.id === 'inbox')
-  const order = state.matrixStageOrder ?? []
   const withFaces: AppState = {
     ...state,
     members,
-    matrixStages: migrateInbox ? [incomingStage, ...stages] : stages,
-    matrixStageOrder: migrateInbox && order.length ? ['inbox', ...order.filter(id => id !== 'inbox')] : order,
-    matrixCardOrder: state.matrixCardOrder ?? {},
-    inboxColumnMigrated: true,
+    ...boardColumns(state),
     roles: pickRoles(state, memberIds),
     roleSettings: migrateRoleSettings(state),
     items: (state.items ?? []).map((it) => {

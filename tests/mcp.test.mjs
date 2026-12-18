@@ -388,8 +388,9 @@ test('MCP creates assigned linked tasks once and protects them from a stale tab'
   const tools = await client.listTools()
   assert.deepEqual(
     tools.tools.map((tool) => tool.name).sort(),
-    ['create_task', 'get_context', 'get_task_image', 'get_telegram_reaction', 'import_telegram_reaction',
-      'link_tasks', 'list_sprint_tasks', 'search_tasks', 'update_task'],
+    ['create_column', 'create_task', 'get_context', 'get_sprint', 'get_task', 'get_task_image', 'get_telegram_reaction',
+      'import_telegram_reaction', 'link_tasks', 'list_columns', 'list_sprint_tasks', 'list_sprints', 'list_tasks',
+      'search_tasks', 'set_week_goal', 'update_task'],
   )
 
   const context = jsonResult(await client.callTool({ name: 'get_context', arguments: {} }))
@@ -709,4 +710,139 @@ test('MCP creates assigned linked tasks once and protects them from a stale tab'
     assert.ok(included.every((task) => task.id.includes(context.currentWeek)))
     assert.deepEqual(included.slice(0, 2).map((task) => task.id), sprint.cardOrder.todo)
   })
+})
+
+test('MCP and the board share columns, sprint tasks, scores and weekly goals across restarts', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'funban-board-mcp-'))
+  const stateFile = path.join(directory, 'state.json')
+  const board = fixture()
+  board.criteria.push({ ...board.criteria[0], id: 'effort', name: 'Трудозатраты', step: 0.5, invert: true })
+  const oldWeek = '2025-12-01'
+  const closedWeek = '2025-12-08'
+  board.sprints = [
+    { id: oldWeek, weekStart: oldWeek, goal: 'Первая \\ Вторая', goalClosed: false, closed: false },
+    { id: closedWeek, weekStart: closedWeek, goal: 'Архив', goalClosed: true, closed: true },
+  ]
+  board.matrixStages = [
+    { id: 'stage-review', title: 'Ревью', color: 'blue', icon: 'flag' },
+    { id: 'stage-ready', title: 'Подготовка', color: 'green', icon: 'flask' },
+  ]
+  board.matrixStageOrder = ['stage-ready', 'stage-review']
+  board.matrixCardOrder = { unassigned: ['existing-1', 'existing-agent'] }
+  fs.writeFileSync(stateFile, JSON.stringify(board))
+  const port = await freePort()
+  const url = `http://127.0.0.1:${port}/`
+  const portal = await startMockPortal()
+  let child, client
+  t.after(async () => {
+    await client?.close()
+    if (child) await stopServer(child)
+    await portal.close()
+    fs.rmSync(directory, { recursive: true, force: true })
+  })
+  const issued = createMcpTokenStore(stateFile).issue({ id: 'portal:test', name: 'Тест' }, 'Тест', 'm1')
+  async function start() {
+    child = await startServer({ port, stateFile, portalUrl: portal.url, token: '' })
+    client = new Client({ name: 'funban-board-tests', version: '1.0.0' })
+    await client.connect(new StreamableHTTPClientTransport(new URL('mcp', url), {
+      requestInit: { headers: { Authorization: `Bearer ${issued.token}` } },
+    }))
+  }
+  await start()
+  const read = () => fetch(url + 'api/state').then(r => r.json())
+  const call = async (name, args = {}) => {
+    const result = await client.callTool({ name, arguments: args })
+    assert.ok(!result.isError, name + ': ' + result.content[0].text.slice(0, 200))
+    return jsonResult(result)
+  }
+  let seq = 0
+  const write = (name, args) => call(name, { requestId: 'board-test-' + ++seq, ...args })
+  const initial = await read()
+  const context = await call('get_context')
+  assert.deepEqual(context.columns.map(c => c.id), ['inbox', 'stage-ready', 'stage-review', 'unassigned'])
+  assert.equal((await call('get_sprint')).exists, false)
+  assert.equal((await read()).updatedAt, initial.updatedAt)
+  const columnArgs = { requestId: 'new-column-1', title: 'Проверка', icon: 'flask', color: 'purple' }
+  const { column } = await call('create_column', columnArgs)
+  assert.equal((await call('create_column', columnArgs)).deduplicated, true)
+  assert.deepEqual((await call('list_columns')).columns, [...context.columns, column])
+  assert.deepEqual((await read()).matrixStages.at(-1), column)
+  const taskId = '#' + initial.items[0].number
+  const update = async args => (await write('update_task', { taskId, ...args })).task
+  assert.equal((await update({ columnId: column.id })).columnId, column.id)
+  assert.deepEqual((await read()).matrixCardOrder.unassigned, ['existing-agent'])
+  assert.equal((await call('list_tasks', { columnId: column.id })).tasks[0].reference, taskId)
+  assert.equal((await update({ columnId: 'stage-ready' })).columnId, 'stage-ready')
+  assert.equal((await update({ columnId: 'inbox' })).lane, 'inbox')
+  assert.equal((await update({ columnId: 'unassigned' })).columnId, 'unassigned')
+  await call('search_tasks', { query: 'Тестовая задача' })
+  const created = (await write('create_task', {
+    title: 'Тестовая задача', columnId: column.id, assigneeName: 'm1', relatedTaskIds: [],
+    relationSearchQueries: ['Тестовая задача'], relationDecision: 'Других тестовых задач на доске нет.',
+  })).task
+  assert.equal(created.columnId, column.id)
+  assert.equal(created.lane, 'backlog')
+  const firstPage = await call('list_tasks', { limit: 2 })
+  assert.equal(firstPage.total, 3)
+  assert.equal(firstPage.nextOffset, 2)
+  assert.equal((await call('list_tasks', { offset: firstPage.nextOffset })).nextOffset, null)
+  const scored = await update({ scores: { impact: 4, effort: 2.5 } })
+  assert.equal(scored.score, 4)
+  assert.equal((await update({ priorityScore: 8.5 })).score, 8.5)
+  assert.deepEqual((await update({ scores: { impact: 3 } })).scores, { impact: 3, effort: 2.5 })
+  assert.equal((await call('get_task', { taskId })).task.score, 3)
+  assert.equal((await update({ scores: { effort: 0 } })).score, 6)
+  await update({ title: 'Правка', description: 'Новый текст', lane: 'todo', sprint: 'next' })
+  await update({ lane: 'doing' })
+  assert.equal((await call('get_sprint', { sprint: 'next' })).counts.doing, 1)
+  const done = await update({ lane: 'done' })
+  assert.equal(done.sprintId, context.nextWeek)
+  assert.equal(done.columnId, null)
+  assert.equal((await call('get_sprint', { sprint: context.nextWeek })).tasks[0].lane, 'done')
+  assert.equal((await call('list_tasks', { sprint: 'next', lane: 'done' })).total, 1)
+  await update({ lane: 'todo', sprint: 'current' })
+  assert.equal((await call('list_sprint_tasks')).tasks[0].number, initial.items[0].number)
+  assert.equal((await call('get_sprint')).tasks[0].title, 'Правка')
+  assert.equal((await call('list_sprints')).sprints.find(s => s.id === closedWeek).closed, true)
+  const goal = args => write('set_week_goal', { sprint: oldWeek, ...args })
+  assert.equal((await goal({ position: 1, done: true })).goals[1].done, false)
+  assert.equal((await goal({ position: 2, done: true })).goalClosed, true)
+  const third = { text: 'Третья', icon: 'flask', requestId: 'third-goal' }
+  assert.equal((await goal(third)).goalClosed, false)
+  assert.equal((await goal(third)).deduplicated, true)
+  await goal({ position: 3, text: 'Релиз', expectedText: 'Третья', done: true })
+  await goal({ position: 2, done: false })
+  assert.equal((await goal({ position: 2, done: false })).goalClosed, false)
+  const saved = await read()
+  const week = saved.sprints.find(s => s.id === oldWeek)
+  assert.deepEqual(week.additionalGoalResults, ['Вторая', 'Релиз'])
+  assert.deepEqual(week.goalResultDone, [true, false, true])
+  assert.equal(week.goalResultDetails[2].icon, 'flask')
+  assert.equal(saved.items.find(i => i.id === 'existing-1').body, 'Новый текст')
+  assert.equal(saved.items.find(i => i.id === 'existing-1').attachments.length, 1)
+  for (const [name, args] of [
+    ['create_column', { title: ' проверка ' }],
+    ['update_task', { taskId, columnId: 'missing', title: 'Нельзя' }],
+    ['update_task', { taskId, columnId: column.id, lane: 'done' }],
+    ['update_task', { taskId, lane: 'todo', sprint: closedWeek }],
+    ['update_task', { taskId, scores: { impact: 2, effort: 2.3 } }],
+    ['update_task', { taskId, scores: { impact: 6 } }],
+    ['update_task', { taskId, priorityScore: 11 }],
+    ['set_week_goal', { sprint: oldWeek, text: 'Четвёртая' }],
+    ['set_week_goal', { sprint: oldWeek, position: 1, expectedText: 'Другая', done: false }],
+    ['set_week_goal', { sprint: closedWeek, position: 1, done: false }],
+    ['set_week_goal', { position: 2, done: true }],
+  ]) {
+    const result = await client.callTool({ name, arguments: { requestId: 'invalid-' + ++seq, ...args } })
+    assert.equal(result.isError, true, JSON.stringify(args))
+  }
+  assert.deepEqual(await read(), saved)
+  await client.close()
+  await stopServer(child)
+  await start()
+  assert.deepEqual(await read(), saved)
+  assert.equal((await call('get_task', { taskId: created.number })).task.columnId, column.id)
+  const restored = await call('get_sprint', { sprint: oldWeek })
+  assert.deepEqual(restored.goals.map(g => [g.text, g.done]), [['Первая', true], ['Вторая', false], ['Релиз', true]])
+  assert.equal((await goal({ position: 2, done: true })).goalClosed, true)
 })

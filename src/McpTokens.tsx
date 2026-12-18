@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Avatar } from './Avatar'
 import { UnknownFace, unknownAssigneeName } from './UnknownAssignee'
 import { fetchBoard } from './portal-session'
@@ -105,6 +105,10 @@ export function McpTokens() {
     }
   }, [hasTokens])
 
+  useLayoutEffect(() => {
+    if (issued) secret.current?.focus()
+  }, [issued])
+
   function openIssueDialog() {
     setMemberId('')
     setName('')
@@ -133,7 +137,6 @@ export function McpTokens() {
       setTokens(current => [record, ...(current ?? [])])
       setIssued({ ...record, token })
       issueDialog.current?.close()
-      requestAnimationFrame(() => secret.current?.focus())
     } catch (error) {
       setIssueError(error instanceof Error ? error.message : 'Не удалось выпустить токен.')
     } finally { setPending(false) }

@@ -1,31 +1,11 @@
 import { defaultMatrixStages } from './matrix-stages'
-import type { AppState, Criterion } from './types'
+import type { AppState } from './types'
 import { mondayOf, nextMonday, uid } from './dates'
 import teamMembers from '../team-members.json' with { type: 'json' }
+import { DEFAULT_CRITERIA } from '../board-fields.mjs'
 
 export const TEAM_MEMBERS = teamMembers
-
-export const DEFAULT_CRITERIA: Criterion[] = [
-  { id: 'c-reach', name: 'Охват', weight: 1, invert: false, hint: '', max: 3, step: 0.5 },
-  { id: 'c-output', name: 'Выхлоп', weight: 1, invert: false, hint: '', max: 3, step: 0.5 },
-  { id: 'c-focus', name: 'Фокус', weight: 1, invert: false, hint: '', max: 3, step: 0.5 },
-  { id: 'c-agenda', name: 'Повестка', weight: 1, invert: false, hint: '', max: 3, step: 0.5 },
-  { id: 'c-belief', name: 'Вера', weight: 1, invert: false, hint: '', max: 10, step: 1 },
-  { id: 'c-strain', name: 'Напряг', weight: 1, invert: true, hint: 'Чем больше напряг — тем ниже итоговый балл', max: 10, step: 1 },
-]
-
-const LEGACY_SETS = [
-  ['Ценность', 'Срочность', 'Усилие', 'Ясность'],
-  ['Охват', 'На выходе', 'Стратегическая важность', 'Актуальность', 'Вера', 'Сложность (story points)'],
-]
-
-export function isLegacyCriteria(criteria: Criterion[] | undefined) {
-  if (!criteria) return true
-  const names = criteria.map((c) => c.name)
-  return LEGACY_SETS.some(
-    (set) => set.length === names.length && set.every((name, i) => names[i] === name),
-  )
-}
+export { DEFAULT_CRITERIA, isLegacyCriteria } from '../board-fields.mjs'
 
 function emptyBoard(): Omit<AppState, 'items' | 'comments'> {
   const week = mondayOf()

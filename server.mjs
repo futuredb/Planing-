@@ -11,9 +11,9 @@ import path from 'node:path'
 import { timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { hostHeaderValidation, originValidation, toNodeHandler } from '@modelcontextprotocol/node'
-import { createFunbanMcpHandler } from './funban-mcp.mjs'
+import { createFunbanMcpHandler, mcpVersion } from './funban-mcp.mjs'
 import { createMcpTokenStore, maxTokenLifetimeMinutes, personalTokenId } from './mcp-token-store.mjs'
-import { createStateRepository } from './state-repository.mjs'
+import { createStateRepository, snapshotBeforeUpgrade } from './state-repository.mjs'
 import { createTelegramReactions } from './telegram-reactions.mjs'
 import { moveTask } from './state-operations.mjs'
 import { decodeImageDataUrl, findAttachment, MAX_STATE_REQUEST_BYTES, stateForClient } from './state-transport.mjs'
@@ -27,6 +27,8 @@ const root = path.dirname(fileURLToPath(import.meta.url))
 const dist = path.join(root, 'dist')
 const dataPath = process.env.FUNBAN_DATA || process.env.WEEKBOARD_DATA
 const stateFile = dataPath ? path.resolve(dataPath) : path.join(root, 'data', 'state.json')
+const snapshotRequired = process.env.FUNBAN_SNAPSHOT_BEFORE_MCP_03 === '1'
+if (snapshotRequired) snapshotBeforeUpgrade(stateFile)
 const reactions = createTelegramReactions(stateFile)
 const port = Number(process.env.PORT || 3000)
 const host = process.env.HOST || '0.0.0.0'
@@ -179,7 +181,9 @@ async function handleRequest(req, res) {
       send(res, 405, 'Method Not Allowed')
       return
     }
-    await repository.read()
+    const board = await repository.read()
+    if (snapshotRequired && !board) throw new Error('Нет рабочей доски Funban')
+    res.setHeader('X-Funban-MCP-Version', mcpVersion)
     send(res, 200, JSON.stringify({ ok: true }), 'application/json; charset=utf-8')
     return
   }

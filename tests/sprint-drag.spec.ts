@@ -298,10 +298,13 @@ test('карточка сжимается над вкладкой спринта
   expect(number.x).toBeCloseTo(avatar.x + avatar.width + 7, 0)
   expect(chip.y + chip.height).toBeLessThan(target.y)
 
-  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [from] })
+  // The original title can scroll under the sticky tabs when edge scrolling starts.
+  // Leave the tabs via the middle of the board, away from either scroll edge.
+  const middle = { x: from.x, y: page.viewportSize()!.height / 2 }
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [middle] })
   await expect(preview).not.toHaveAttribute('data-compact')
   await expect(doing).not.toHaveAttribute('data-insert')
-  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [await point(doing, .25)] })
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [await point(doing)] })
   await expect(doing).toHaveAttribute('data-insert', '')
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect(preview).toHaveCount(0)

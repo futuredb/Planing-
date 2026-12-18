@@ -205,6 +205,44 @@ function trimRequests(requests) {
   )
 }
 
+// Run before opening the board. Keep the pre-upgrade files independent of future writes.
+export function snapshotBeforeUpgrade(stateFile) {
+  const source = path.dirname(stateFile)
+  const name = path.basename(stateFile)
+  const destination = path.join(source, '.before-funban-mcp-0.3')
+  if (!fs.existsSync(stateFile)) throw new Error('На рабочем томе отсутствует файл доски Funban')
+  assertState(readJson(stateFile))
+  if (fs.existsSync(destination)) {
+    assertState(readJson(path.join(destination, name)))
+    return destination
+  }
+
+  const temporary = fs.mkdtempSync(destination + '-')
+  function copyVerified(from, to) {
+    const info = fs.lstatSync(from)
+    if (info.isDirectory()) {
+      fs.mkdirSync(to, { mode: 0o700 })
+      for (const entry of fs.readdirSync(from)) copyVerified(path.join(from, entry), path.join(to, entry))
+      return
+    }
+    if (!info.isFile()) throw new Error('Неожиданный тип файла на томе Funban')
+    const bytes = fs.readFileSync(from)
+    fs.writeFileSync(to, bytes, { flag: 'wx', mode: 0o600, flush: true })
+    if (!fs.readFileSync(to).equals(bytes)) throw new Error('Не удалось проверить резервную копию Funban')
+  }
+  try {
+    for (const entry of fs.readdirSync(source)) {
+      if (entry === name || entry.startsWith(name + '.')) copyVerified(path.join(source, entry), path.join(temporary, entry))
+    }
+    assertState(readJson(path.join(temporary, name)))
+    fs.renameSync(temporary, destination)
+    return destination
+  } catch (error) {
+    fs.rmSync(temporary, { recursive: true, force: true })
+    throw error
+  }
+}
+
 export function createStateRepository(stateFile, { onChange = () => {} } = {}) {
   const metadataFile = `${stateFile}.mcp.json`
   const auditFile = `${stateFile}.audit.jsonl`

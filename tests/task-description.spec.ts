@@ -110,6 +110,7 @@ test('оформленный Markdown, исходник и чек-лист со�
 test('разделитель из меню можно перетащить в конец описания', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   const { description, editor, saved } = await openTask(page, 'Сначала\n\nПотом')
+  await expect(description.getByRole('button', { name: /Переместить блок/ })).toHaveCount(2)
   await editor.locator('p').first().click()
   await editor.locator('p').first().evaluate(paragraph => {
     window.getSelection()!.collapse(paragraph.firstChild, paragraph.textContent!.length)
@@ -121,7 +122,8 @@ test('разделитель из меню можно перетащить в к
   const handle = description.getByRole('button', { name: 'Переместить блок 2' })
   const rule = editor.locator('hr')
   const target = editor.getByText('Потом', { exact: true })
-  await handle.scrollIntoViewIfNeeded()
+  await expect(description.getByRole('button', { name: /Переместить блок/ })).toHaveCount(3)
+  await rule.scrollIntoViewIfNeeded()
   const grip = (await handle.boundingBox())!
   const paragraph = (await target.boundingBox())!
   const originalRule = (await rule.boundingBox())!

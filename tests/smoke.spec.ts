@@ -1165,7 +1165,12 @@ test('результаты цели сохраняют порядок при с�
     } else expect(box.y).toBe(boxes[0].y)
   }
   await expectNoPageOverflow(page)
-  await expectSavedGoal(page, texts[0])
+  // A reload in the middle of the three writes can restore an older local draft.
+  await expect.poll(async () => {
+    const state = await page.request.get('/api/state').then(response => response.json())
+    const week = state.sprints[0]
+    return [week.goal, ...(week.additionalGoalResults ?? [])]
+  }).toEqual(texts)
   await page.reload()
   await openWeekGoals(page)
   for (const [i, text] of texts.entries()) await expect(cards.nth(i).locator('.week-goal-copy')).toHaveText(text)

@@ -11,6 +11,7 @@ services:
       HOST: 0.0.0.0
       PORT: "3000"
       FUNBAN_DATA: /data/state.json
+      FUNBAN_SNAPSHOT_BEFORE_MCP_03: "1"
       FUNBAN_MCP_TOKEN: ${FUNBAN_MCP_TOKEN:-}
       FUNBAN_PUBLIC_URL: ${FUNBAN_PUBLIC_URL:-https://funban.future-db.ru/}
       FUNBAN_ALLOWED_HOSTS: ${FUNBAN_ALLOWED_HOSTS:-}

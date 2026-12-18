@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { createStateRepository, snapshotBeforeUpgrade } from '../state-repository.mjs'
 import { restoreAttachmentData, stateForClient } from '../state-transport.mjs'
 import { createTelegramReactions } from '../telegram-reactions.mjs'
 import { createMcpTokenStore, maxTokenLifetimeMinutes } from '../mcp-token-store.mjs'
@@ -142,7 +143,7 @@ test('personal MCP tokens stop authenticating after their expiry', (t) => {
   assert.deepEqual(store.list(actor.id), [])
 })
 
-async function startServer({ port, stateFile, portalUrl, token }) {
+async function startServer({ port, stateFile, portalUrl, token, snapshot = false }) {
   const processLogs = []
   const child = spawn(process.execPath, ['server.mjs'], {
     cwd: path.resolve(import.meta.dirname, '..'),
@@ -153,6 +154,7 @@ async function startServer({ port, stateFile, portalUrl, token }) {
       FUNBAN_PORTAL_IDENTITY_URL: portalUrl,
       PORT: String(port),
       FUNBAN_DATA: stateFile,
+      FUNBAN_SNAPSHOT_BEFORE_MCP_03: snapshot ? '1' : '0',
       FUNBAN_MCP_TOKEN: token,
       FUNBAN_PUBLIC_URL: `http://127.0.0.1:${port}/`,
       FUNBAN_TRENDWATCH_ENABLED: '0',
@@ -742,7 +744,8 @@ test('MCP and the board share columns, sprint tasks, scores and weekly goals acr
   })
   const issued = createMcpTokenStore(stateFile).issue({ id: 'portal:test', name: 'Тест' }, 'Тест', 'm1')
   async function start() {
-    child = await startServer({ port, stateFile, portalUrl: portal.url, token: '' })
+    child = await startServer({ port, stateFile, portalUrl: portal.url, token: '', snapshot: true })
+    assert.equal((await fetch(url + 'api/health')).headers.get('x-funban-mcp-version'), '0.3.0')
     client = new Client({ name: 'funban-board-tests', version: '1.0.0' })
     await client.connect(new StreamableHTTPClientTransport(new URL('mcp', url), {
       requestInit: { headers: { Authorization: `Bearer ${issued.token}` } },
@@ -845,4 +848,37 @@ test('MCP and the board share columns, sprint tasks, scores and weekly goals acr
   const restored = await call('get_sprint', { sprint: oldWeek })
   assert.deepEqual(restored.goals.map(g => [g.text, g.done]), [['Первая', true], ['Вторая', false], ['Релиз', true]])
   assert.equal((await goal({ position: 2, done: true })).goalClosed, true)
+})
+
+test('upgrade snapshot restores a board and its sidecars without overwriting the original on restart', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'funban-upgrade-'))
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const file = path.join(directory, 'state.json')
+  assert.throws(() => snapshotBeforeUpgrade(file), /отсутствует/)
+  fs.writeFileSync(file, '{}')
+  assert.throws(() => snapshotBeforeUpgrade(file), /формат/)
+  const board = fixture()
+  const raw = JSON.stringify(board)
+  fs.writeFileSync(file, raw)
+  fs.mkdirSync(file + '.reactions')
+  fs.writeFileSync(file + '.reactions/icon.webp', Buffer.from([1, 2, 3]))
+  fs.writeFileSync(file + '.audit.jsonl', '{}\n')
+  const token = createMcpTokenStore(file).issue({ id: 'portal:test', name: 'Тест' }, 'Резерв', 'm1')
+  const saved = snapshotBeforeUpgrade(file)
+  const copy = path.join(saved, 'state.json')
+  assert.equal(fs.statSync(saved).mode & 0o777, 0o700)
+  assert.equal(fs.statSync(copy).mode & 0o777, 0o600)
+  fs.writeFileSync(file, JSON.stringify({ ...board, updatedAt: 9999 }))
+  fs.appendFileSync(file + '.audit.jsonl', '{}\n')
+  assert.equal(snapshotBeforeUpgrade(file), saved)
+  assert.equal(fs.readFileSync(copy, 'utf8'), raw)
+  assert.equal(fs.readFileSync(copy + '.audit.jsonl', 'utf8'), '{}\n')
+  assert.deepEqual(fs.readFileSync(copy + '.reactions/icon.webp'), Buffer.from([1, 2, 3]))
+  const restore = path.join(directory, 'restore')
+  fs.cpSync(saved, restore, { recursive: true })
+  const restoredFile = path.join(restore, 'state.json')
+  assert.equal(createMcpTokenStore(restoredFile).authenticate(token.token).memberId, 'm1')
+  const restored = await createStateRepository(restoredFile).read()
+  assert.deepEqual(restored.items[0].attachments, board.items[0].attachments)
+  assert.deepEqual(restored.items.map(item => item.id), board.items.map(item => item.id))
 })

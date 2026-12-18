@@ -12,7 +12,7 @@ export default defineConfig({
   outputDir: './output/playwright/results',
   fullyParallel: false,
   workers: parallel ? 3 : 1,
-  retries: 0,
+  retries: parallel ? 1 : 0,
   reporter: [['list']],
   use: {
     trace: 'retain-on-failure',

@@ -13,6 +13,8 @@ import { parseTaskNumber } from './task-numbers.mjs'
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod/v4'
 
+export const mcpVersion = '0.3.0'
+
 const ACTIVE_LANES = ['inbox', 'backlog', 'todo', 'doing', 'done']
 const ALL_LANES = [...ACTIVE_LANES, 'archive']
 const SPRINT_LANES = new Set(['todo', 'doing', 'done'])
@@ -371,7 +373,7 @@ export function createFunbanMcpHandler({ repository, reactions, publicUrl, timeZ
       const actor = authInfo?.extra?.actor ?? null
       const mcpMemberId = authInfo?.extra?.memberId
       const server = new McpServer(
-        { name: 'funban', version: '0.3.0' },
+        { name: 'funban', version: mcpVersion },
         { instructions: INSTRUCTIONS },
       )
       registerTelegramReactions(server, reactions, safeTool)

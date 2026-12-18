@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Icon } from './Icon'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Icon, type IconName } from './Icon'
 
 export type SelectOption = {
   value: string
   label: string
+  icon?: IconName
+  visual?: ReactNode
   disabled?: boolean
 }
 
@@ -12,17 +14,27 @@ export function Select({
   options,
   onValueChange,
   ariaLabel,
+  id,
+  'aria-describedby': describedBy,
+  'aria-invalid': invalid,
   disabled = false,
   className = '',
+  showValueTitle = false,
+  visualOnly,
 }: {
   value: string
   options: readonly SelectOption[]
   onValueChange: (value: string) => void
   ariaLabel: string
+  id?: string
+  'aria-describedby'?: string
+  'aria-invalid'?: boolean
   disabled?: boolean
   className?: string
+  showValueTitle?: boolean
+  visualOnly?: { placeholder: ReactNode }
 }) {
-  const rootRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const listboxId = useId()
   const selectedIndex = options.findIndex((option) => option.value === value)
@@ -31,30 +43,27 @@ export function Select({
   const [activeIndex, setActiveIndex] = useState(
     selectedIndex >= 0 ? selectedIndex : firstEnabledIndex,
   )
-  const [keyboardOpen, setKeyboardOpen] = useState(false)
   const selected = selectedIndex >= 0 ? options[selectedIndex] : null
+  const visual = selected?.visual ?? visualOnly?.placeholder
+  const triggerLabel = visualOnly && selected ? `${ariaLabel} (${selected.label})` : ariaLabel
 
   useEffect(() => {
     if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (rootRef.current?.contains(event.target as Node)) return
-      setOpen(false)
-      setKeyboardOpen(false)
+    const menu = menuRef.current
+    const option = menu?.children[activeIndex] as HTMLElement | undefined
+    if (!menu || !option) return
+    if (option.offsetTop < menu.scrollTop) menu.scrollTop = option.offsetTop
+    else if (option.offsetTop + option.offsetHeight > menu.scrollTop + menu.clientHeight) {
+      menu.scrollTop = option.offsetTop + option.offsetHeight - menu.clientHeight
     }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open])
+  }, [open, activeIndex])
 
-  function openMenu(fromKeyboard: boolean) {
-    if (disabled) return
-    setKeyboardOpen(fromKeyboard)
-    setActiveIndex(selectedIndex >= 0 ? selectedIndex : firstEnabledIndex)
-    setOpen(true)
+  function openMenu() {
+    if (!disabled && triggerRef.current) menuRef.current?.showPopover({ source: triggerRef.current })
   }
 
   function closeMenu() {
-    setOpen(false)
-    setKeyboardOpen(false)
+    menuRef.current?.hidePopover()
   }
 
   function choose(index: number) {
@@ -81,7 +90,7 @@ export function Select({
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       if (!open) {
-        openMenu(true)
+        openMenu()
         return
       }
       moveActive(event.key === 'ArrowDown' ? 1 : -1)
@@ -89,7 +98,7 @@ export function Select({
     }
     if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault()
-      if (!open) openMenu(true)
+      if (!open) openMenu()
       const ordered = event.key === 'Home' ? options : [...options].reverse()
       const option = ordered.find((entry) => !entry.disabled)
       if (option) setActiveIndex(options.indexOf(option))
@@ -98,7 +107,7 @@ export function Select({
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       if (open) choose(activeIndex)
-      else openMenu(true)
+      else openMenu()
       return
     }
     if (event.key === 'Escape' && open) {
@@ -112,33 +121,41 @@ export function Select({
 
   return (
     <div
-      ref={rootRef}
       className={`select-control${open ? ' open' : ''}${className ? ` ${className}` : ''}`}
-      data-keyboard={keyboardOpen ? 'true' : undefined}
     >
       <button
         ref={triggerRef}
+        id={id}
         type="button"
         className="select-trigger"
+        title={visualOnly ? selected?.label ?? ariaLabel : showValueTitle ? selected?.label : undefined}
         role="combobox"
-        aria-label={ariaLabel}
+        aria-label={triggerLabel}
+        aria-describedby={describedBy}
+        aria-invalid={invalid}
         aria-haspopup="listbox"
         aria-controls={listboxId}
         aria-expanded={open}
         aria-activedescendant={open && activeIndex >= 0 ? `${listboxId}-${activeIndex}` : undefined}
         disabled={disabled}
-        onClick={() => (open ? closeMenu() : openMenu(false))}
+        popoverTarget={listboxId}
         onKeyDown={onKeyDown}
       >
-        <span className="select-value">{selected?.label ?? 'Не выбрано'}</span>
+        {visual && <span className="select-visual" aria-hidden="true">{visual}</span>}
+        {!visualOnly && <span className="select-value">{selected?.label ?? 'Не выбрано'}</span>}
         <Icon name="down" size={16} className="select-chevron" />
       </button>
       <div
         id={listboxId}
+        ref={menuRef}
+        popover="auto"
         className="select-popover"
         role="listbox"
         aria-label={ariaLabel}
-        aria-hidden={!open}
+        onBeforeToggle={event => {
+          if (event.newState === 'open') setActiveIndex(selectedIndex >= 0 && !selected?.disabled ? selectedIndex : firstEnabledIndex)
+        }}
+        onToggle={event => setOpen(event.newState === 'open')}
       >
         {options.map((option, index) => {
           const isSelected = option.value === value
@@ -157,8 +174,10 @@ export function Select({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => choose(index)}
             >
+              {option.icon && <Icon name={option.icon} size={16} />}
+              {option.visual && <span className="select-visual" aria-hidden="true">{option.visual}</span>}
               <span>{option.label}</span>
-              {isSelected ? <Icon name="check" size={15} /> : null}
+              {isSelected ? <Icon name="check" size={16} className="menu-check" /> : null}
             </button>
           )
         })}

@@ -1,0 +1,67 @@
+.mcp-token-note { margin: 0; color: var(--muted-strong); font-size: .8125rem; line-height: 1.45; }
+.mcp-token-note code { overflow-wrap: anywhere; }
+.mcp-tokens { display: grid; min-inline-size: 0; gap: 8px; }
+.mcp-token-header, .mcp-token-actions, .mcp-token-row, .mcp-token-confirm, .mcp-token-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mcp-token-header .settings-page-title { margin: 0; }
+.mcp-issued-token, .mcp-token-list {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.mcp-issued-token { display: grid; gap: 8px; min-inline-size: 0; }
+.mcp-issued-token p, .mcp-token-error p, .mcp-token-confirm p { margin: 0; font-size: .8125rem; line-height: 1.45; }
+.mcp-issued-token pre {
+  margin: 0;
+  padding: 8px;
+  border-radius: var(--radius-menu-item);
+  background: var(--surface-subtle);
+  font-size: .8125rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mcp-token-error { color: var(--danger); }
+.mcp-token-list { margin: 0; padding-block: 0; list-style: none; }
+.mcp-token-list > li { padding-block: 6px; }
+.mcp-token-list > li + li { border-block-start: 1px solid var(--line); }
+.mcp-token-details { display: grid; gap: 2px; min-width: 0; font-size: .8125rem; }
+.mcp-token-details strong { overflow-wrap: anywhere; }
+.mcp-token-details :is(span, code, time) { color: var(--muted); font-weight: 400; }
+.mcp-token-meta { display: flex; flex-wrap: wrap; column-gap: 12px; }
+.mcp-token-meta time { font-variant-numeric: tabular-nums; }
+.mcp-token-confirm { margin-block-start: 4px; color: var(--muted-strong); }
+.mcp-issue-dialog { --modal-width: 380px; }
+.mcp-issue-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(7.5rem, .8fr); align-items: start; gap: 10px; }
+.mcp-member-picker .select-trigger {
+  justify-content: flex-start;
+  gap: 8px;
+  padding-inline: 10px;
+  border-color: var(--workspace-stroke);
+  background-color: var(--modal-fill);
+  font-size: var(--modal-font-size);
+}
+.mcp-member-picker .select-trigger:hover:not(:disabled),
+.mcp-member-picker.open .select-trigger { background: var(--surface-strong); }
+.mcp-member-picker .select-visual { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; }
+.mcp-member-picker .select-visual .face { width: 24px; height: 24px; border-width: 1px; }
+.mcp-member-picker .select-chevron { width: 14px; height: 14px; margin-inline-start: auto; }
+.mcp-duration-control { position: relative; }
+.modal .mcp-duration-control .modal-input { padding-inline-end: 2.75rem; font-variant-numeric: tabular-nums; }
+.mcp-duration-control > span {
+  position: absolute;
+  inset-inline-end: 12px;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  color: var(--muted-strong);
+  font-size: var(--modal-font-size);
+  pointer-events: none;
+}
+.mcp-issue-dialog .modal-caption.mcp-token-error { color: var(--danger); }

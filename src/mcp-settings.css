@@ -1,0 +1,150 @@
+.modal.mcp-settings {
+  --modal-width: 480px;
+  --modal-inset: clamp(16px, 4vw, 24px);
+  background: var(--workspace-bg);
+}
+
+.mcp-settings .mcp-close {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 10px;
+  inset-inline-end: 10px;
+}
+
+.mcp-settings .mcp-content { display: grid; gap: 14px; padding-block: 18px 22px; }
+.mcp-heading {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  isolation: isolate;
+  text-align: center;
+}
+
+.mcp-heading h2 {
+  margin: 0 0 4px;
+  font-size: 1.375rem;
+  font-weight: 650;
+  letter-spacing: -.025em;
+  line-height: 1.2;
+}
+
+.mcp-glow {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: -18px;
+  inset-inline-start: calc(-1 * var(--modal-inset));
+  width: calc(100% + 2 * var(--modal-inset));
+  height: 128px;
+  pointer-events: none;
+  opacity: light-dark(.63, .86);
+}
+
+.mcp-icon-fan { display: grid; height: 80px; place-items: center; }
+.mcp-icon-tile {
+  display: grid;
+  grid-area: 1 / 1;
+  width: 62px;
+  aspect-ratio: 1;
+  place-items: center;
+  padding: 0;
+  border-radius: 16px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 19%);
+}
+
+.mcp-icon-tile img { width: 58%; height: auto; }
+.mcp-icon-tile[data-client='claude'] { transform: translate(-78%, 7%) rotate(-12deg); background: #f3e5dc; }
+.mcp-icon-tile[data-client='gemini'] { transform: translate(78%, 7%) rotate(12deg); background: #e6eef4; }
+.mcp-icon-tile[data-client='codex'] { z-index: 1; background: #fbfbfd; }
+.mcp-icon-tile[data-client='codex'] img { width: 100%; border-radius: inherit; }
+
+.mcp-settings .mcp-clients {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
+.mcp-clients label { position: relative; cursor: pointer; }
+.mcp-clients label > span {
+  display: grid;
+  min-block-size: 44px;
+  place-items: center;
+  padding-inline: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-menu-item);
+  color: var(--muted-strong);
+  font-size: .8125rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.mcp-clients label:hover > span { background: var(--hover-fill); }
+.mcp-clients input:checked + span { border-color: var(--line); background: var(--surface); color: var(--ink); }
+.mcp-clients input:focus-visible + span { outline: var(--control-focus-outline); outline-offset: -2px; }
+
+.mcp-command {
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.mcp-command-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 2px 12px;
+  border-block-end: 1px solid var(--line);
+}
+
+.mcp-command h3 { margin: 0; font-size: .875rem; font-weight: 650; }
+.mcp-copy-button {
+  display: inline-flex;
+  flex: none;
+  min-block-size: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 8px;
+  border-radius: var(--radius-menu-item);
+  background: transparent;
+  color: var(--muted-strong);
+  font-size: .8125rem;
+  font-weight: 550;
+}
+
+.mcp-copy-button:hover { background: var(--hover-fill); color: var(--ink); }
+.mcp-command pre {
+  min-block-size: 5.5rem;
+  margin: 0;
+  padding: 12px;
+  font-family: ui-monospace, monospace;
+  font-size: .8125rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mcp-command-measure { display: none; visibility: hidden; }
+
+@media (min-width: 768px) {
+  /* Let the tallest wrapped command set the shared row height. */
+  .mcp-command-text { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .mcp-command-text > pre { grid-area: 1 / 1; }
+  .mcp-command-measure { display: block; }
+}
+
+@media (max-width: 480px) {
+  .mcp-command pre { min-block-size: 8rem; }
+}
+
+@media (forced-colors: active) {
+  .mcp-glow { display: none; }
+  .mcp-icon-tile { border: 1px solid ButtonText; }
+  .mcp-clients input:checked + span { color: Highlight; border-color: Highlight; }
+}

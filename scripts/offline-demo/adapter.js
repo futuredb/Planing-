@@ -21,6 +21,7 @@ const offlineMessage='Офлайн-демо: показана сохранённ
 export async function fetchBoard(input,init={}){
  maintain()
  const url=new URL(String(input),'https://offline.invalid'),method=init.method??'GET',body=init.body?JSON.parse(init.body):{}
+ if(url.pathname==='/api/reactions'&&method==='GET')return reply({reactions:[]})
  if(url.pathname==='/api/state'){
   if(method==='GET')return Number(url.searchParams.get('since'))>=board.updatedAt?reply(null,304):reply(clone(board))
   if(method==='PUT'){
@@ -33,7 +34,7 @@ export async function fetchBoard(input,init={}){
  }
  if(url.pathname==='/api/backlog/trendwatch'){
   if(method!=='GET')return reply({error:offlineMessage},403)
-  return reply({available:false,busy:false,batch:null,reviews:board.items.filter(i=>i.lane==='backlog').map(i=>({itemId:i.id,...priorityReviewState(i,null)})),jobs:board.items.map(i=>{const j=publicJob(i);return j?{itemId:i.id,id:j.id,status:j.status,score:j.recommendation?.score??null,stale:j.stale,reviewDue:false}:null}).filter(Boolean)})
+  return reply({available:false,configurationMessage:'В офлайн-демо оценки можно менять вручную.',busy:false,batch:null,reviews:board.items.filter(i=>i.lane==='backlog').map(i=>({itemId:i.id,...priorityReviewState(i,null)})),jobs:board.items.map(i=>{const j=publicJob(i);return j?{itemId:i.id,id:j.id,status:j.status,score:j.recommendation?.score??null,stale:j.stale,reviewDue:false}:null}).filter(Boolean)})
  }
  if(url.pathname==='/api/inbox/clarify')return reply({question:null})
  const match=url.pathname.match(/^\/api\/items\/([^/]+)\/(move|trendwatch)(\/confirm|\/decision)?$/)

@@ -1,0 +1,191 @@
+.modal {
+  --modal-font-size: .875rem;
+  --modal-inset: 16px;
+  --modal-control-height: 36px;
+  --modal-fill: color-mix(in srgb, var(--surface) 65%, var(--surface-subtle));
+  width: min(var(--modal-width, 360px), calc(100% - 32px));
+  max-width: none;
+  max-height: min(var(--modal-max-height, 100dvh), calc(100dvh - 32px));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--workspace-stroke);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--modal-font-size);
+  box-shadow: var(--shadow-popover);
+  text-align: start;
+}
+.modal[open], .modal-form { display: flex; flex-direction: column; }
+.modal-form { min-height: 0; margin: 0; }
+.modal::backdrop { background: var(--backdrop); }
+html:has(.modal:modal) { overflow: hidden; }
+
+@media (max-width: 767px) {
+  dialog.modal.mobile-nav-drawer {
+    --nav-drawer-inset: max(24px, env(safe-area-inset-top) + 8px);
+    position: fixed;
+    inset: auto 0 var(--nav-drawer-bottom, 0px);
+    width: 100%;
+    height: calc(var(--nav-drawer-height, 100dvh) - var(--nav-drawer-inset));
+    max-height: none;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: calc(var(--radius-panel) + 6px) calc(var(--radius-panel) + 6px) 0 0;
+  }
+  .mobile-nav-drawer > .mobile-nav-drawer-head {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    min-height: 60px;
+    padding-block: 8px;
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+    border-bottom: 1px solid color-mix(in srgb, var(--line), var(--workspace-stroke));
+    background: var(--surface-subtle);
+  }
+  .mobile-nav-drawer .mobile-nav-drawer-head h2 {
+    grid-column: 2;
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 650;
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .mobile-nav-drawer .mobile-nav-drawer-head .icon-button {
+    width: 44px;
+    min-height: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--control-fill);
+    color: var(--ink);
+  }
+  .mobile-nav-drawer .mobile-nav-drawer-head .icon-button:active { background: var(--surface-strong); }
+  .mobile-nav-drawer .nav-drawer-close { grid-column: 3; }
+}
+@media (max-width: 767px) and (hover: hover) {
+  .mobile-nav-drawer .mobile-nav-drawer-head .icon-button:hover { background: var(--surface-strong); }
+}
+
+.modal-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 22px var(--modal-inset) 18px;
+}
+.modal-header h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--modal-font-size);
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.modal .modal-header .icon-button { flex: none; min-height: var(--modal-control-height); width: var(--modal-control-height); height: var(--modal-control-height); }
+.modal-body {
+  min-height: 0;
+  padding: 0 var(--modal-inset) 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.modal-fields { display: grid; align-content: start; gap: 16px; }
+.modal-copy { margin: 0; color: var(--muted-strong); line-height: 1.5; }
+.modal-caption { margin: 4px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.modal-footer {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px var(--modal-inset);
+  border-top: 1px solid var(--workspace-stroke);
+  background: var(--modal-fill);
+}
+.modal-footer > button {
+  min-width: 0;
+  min-height: var(--modal-control-height);
+  padding: 5px 10px;
+  border-radius: var(--radius-menu-item);
+  font-size: var(--modal-font-size);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.modal-footer > .secondary-button { color: var(--ink); background: color-mix(in srgb, var(--surface) 45%, var(--surface-strong)); }
+.modal-footer > .secondary-button:hover { background: var(--surface-strong); }
+
+.modal .modal-input, .modal input.modal-input:not([type="file"]):not([type="range"]),
+.modal .growing-textarea > textarea {
+  border: 1px solid var(--workspace-stroke);
+  border-radius: var(--radius-control);
+  background-color: var(--modal-fill);
+  color: var(--ink);
+}
+.modal .modal-input { width: 100%; min-height: 44px; padding: 0 12px; font-size: var(--modal-font-size); }
+.modal .modal-input[aria-invalid="true"], .modal input.modal-input[aria-invalid="true"] { border-color: var(--danger); }
+.modal .growing-textarea { font-size: var(--modal-font-size); line-height: 22px; }
+.modal .growing-textarea > span { min-height: 44px; max-height: clamp(44px, 30dvh, 132px); }
+
+.modal-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.modal-field > label, .modal legend { color: var(--muted-strong); font-size: var(--modal-font-size); line-height: 18px; font-weight: 550; }
+.modal fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.modal legend { padding: 0; margin-bottom: 7px; }
+.modal-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid var(--workspace-stroke);
+  border-radius: var(--radius-control);
+  background: var(--modal-fill);
+}
+.modal-icon-grid > :is(label, button) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: var(--modal-control-height);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-menu-item);
+  color: var(--muted-strong);
+  background: transparent;
+  cursor: pointer;
+}
+.modal-icon-grid > :is(label, button:enabled):hover { background: var(--hover-fill); }
+.modal-icon-grid > :is(label:has(:checked), button[aria-pressed="true"]) {
+  border-color: var(--workspace-stroke);
+  background: var(--surface-strong);
+  color: var(--ink);
+}
+/* Mark only corners shared by four choices, including partially filled rows. */
+.modal-icon-grid > :not(:nth-child(5n)):nth-last-child(n+7)::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: -8px;
+  inset-block-end: -8px;
+  inline-size: 9px;
+  block-size: 9px;
+  pointer-events: none;
+  background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+}
+.modal-icon-grid input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; margin: 0; opacity: 0; cursor: pointer; }
+.modal-icon-grid label:has(:focus-visible) { outline: var(--control-focus-outline); outline-offset: -1px; }
+@media (max-width: 508px), (pointer: coarse) {
+  .modal { --modal-inset: 12px; --modal-control-height: 44px; }
+  .modal-header { padding-block: 18px 16px; }
+}
+@media (forced-colors: active) {
+  .modal, .modal-footer > button { border: 1px solid ButtonText; }
+  .modal-icon-grid > :is(label:has(:checked), button[aria-pressed="true"]) { border-color: Highlight; }
+  .modal-icon-grid label:has(:focus-visible) { outline: 2px solid Highlight; }
+}

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
 export const buckets = ['take-next', 'need-finish', 'research-next', 'automate', 'need-clarify']
+export const selectedBucket = z.union([z.enum(buckets), z.templateLiteral(['stage-', z.uuid()])])
 export function researchStopMessage(reason) {
   if (reason === 'planning_token_budget') return 'Достигнут лимит подготовки плана. Анализ источников не выполнен, рекомендация не сформирована. Материалы сохранены; можно разобрать их в чате или оценить задачу вручную.'
   if (['token_budget','analysis_token_budget','validation_token_budget','model_budget','time_budget','OPENROUTER_ATTEMPT_BUDGET'].includes(reason)) return 'Исследование остановлено по лимиту. Проверенных оснований для рекомендации пока нет. Материалы сохранены; доступна ручная оценка.'
@@ -17,7 +18,7 @@ export const startSchema = z.object({
 }).strict()
 export const confirmationSchema = z.object({
   requestId: z.uuid(), jobId: z.uuid(), scores: z.record(z.string(), z.number().finite()),
-  matrixBucket: z.enum(buckets), comment: z.string().trim().max(2000),
+  matrixBucket: selectedBucket, comment: z.string().trim().max(2000),
 }).strict()
 export const recommendationSchema = z.object({
   potential: z.enum(['high', 'medium', 'low', 'unknown']),

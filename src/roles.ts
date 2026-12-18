@@ -1,72 +1,98 @@
+export const ROLE_ICONS = {
+  palette: 'Палитра',
+  lightbulb: 'Лампочка',
+  glasses: 'Очки',
+  target: 'Мишень',
+  binoculars: 'Бинокль',
+  compass: 'Компас',
+  flask: 'Колба',
+  flag: 'Флаг',
+  tag: 'Метка',
+} as const
+
+export type RoleIconName = keyof typeof ROLE_ICONS
+export type RoleSetting = { id: string; name: string; icon: RoleIconName; hint?: string }
+export type WeekRole = RoleSetting & { tag: string }
+export type RoleMap = Record<string, string>
+
 export const WEEK_ROLES = [
   {
     id: 'maker',
+    icon: 'palette',
     name: 'Творец',
     tag: 'творец',
-    hint: 'Ищет UX/UI-улучшения в продуктах Дейли Банкинга. Спрашивает у продуктовых команд и в исследованиях.',
+    hint: 'Изучает исследования и отзывы продуктовых команд, чтобы улучшать интерфейсы Дейли Банкинга.',
   },
   {
     id: 'dreamer',
+    icon: 'lightbulb',
     name: 'Фантазер',
     tag: 'фантазер',
-    hint: 'Ищет улучшения внутри наших продуктов: UX/UI и инструменты команды. Спрашивает у тех, кто этим пользуется.',
+    hint: 'Спрашивает пользователей, что улучшить в наших продуктах и инструментах команды.',
   },
   {
     id: 'geek',
+    icon: 'glasses',
     name: 'Гик',
     tag: 'гик',
-    hint: 'Собирает интересные находки из открытых чатов, каналов и других источников.',
+    hint: 'Собирает находки из открытых чатов, каналов и других источников.',
   },
   {
     id: 'strategist',
+    icon: 'target',
     name: 'Стратег',
     tag: 'стратег',
-    hint: 'Собирает идеи из стратегий и целей топов.',
+    hint: 'Ищет идеи в стратегиях и целях руководства.',
   },
   {
     id: 'scout',
+    icon: 'binoculars',
     name: 'Разведчик',
     tag: 'разведчик',
-    hint: 'Насыщает информацией задачи в бэклоге, для того чтобы взять в работу.',
+    hint: 'Уточняет задачи, чтобы команда могла взять их в работу.',
   },
-] as const
+] as const satisfies readonly WeekRole[]
 
-export type RoleId = (typeof WEEK_ROLES)[number]['id']
-
-export type RoleMap = Record<string, RoleId>
-
-export function roleById(id: string | undefined | null) {
-  return WEEK_ROLES.find((r) => r.id === id) ?? null
+export function roleCatalog(settings: RoleSetting[] = []): WeekRole[] {
+  const roles = new Map<string, WeekRole>(WEEK_ROLES.map(role => [role.id, role]))
+  for (const setting of settings) {
+    const preset = roles.get(setting.id)
+    const icon = Object.hasOwn(ROLE_ICONS, setting.icon) ? setting.icon : preset?.icon ?? 'tag'
+    roles.set(setting.id, preset ? { ...preset, icon, hint: setting.hint ?? preset.hint } : { ...setting, icon, tag: setting.name })
+  }
+  return [...roles.values()]
 }
 
-export function sanitizeRoles(map: RoleMap | undefined, memberIds: string[]): RoleMap {
-  const valid = new Set<RoleId>(WEEK_ROLES.map((r) => r.id))
-  const used = new Set<RoleId>()
+export function upsertRoleSetting(settings: RoleSetting[] = [], setting: RoleSetting) {
+  return settings.some(role => role.id === setting.id)
+    ? settings.map(role => role.id === setting.id ? { ...role, ...setting } : role)
+    : [...settings, setting]
+}
+
+export function roleById(id: string | undefined | null, catalog: readonly WeekRole[]): WeekRole | null {
+  if (!id) return null
+  return catalog.find(role => role.id === id) ?? { id, name: id, tag: id, icon: 'tag' }
+}
+
+export function preserveRoles(map: RoleMap | undefined, memberIds: string[]): RoleMap {
+  const used = new Set<string>()
   const next: RoleMap = {}
   for (const memberId of memberIds) {
     const role = map?.[memberId]
-    if (role && valid.has(role) && !used.has(role)) {
+    if (typeof role === 'string' && role.trim() && !used.has(role)) {
       next[memberId] = role
       used.add(role)
     }
-  }
-  const leftover = WEEK_ROLES.map((r) => r.id).filter((id) => !used.has(id))
-  for (const memberId of memberIds) {
-    if (!next[memberId] && leftover.length) next[memberId] = leftover.shift()!
   }
   return next
 }
 
-export function preserveRoles(map: RoleMap | undefined, memberIds: string[]): RoleMap {
-  const valid = new Set<RoleId>(WEEK_ROLES.map((r) => r.id))
-  const used = new Set<RoleId>()
-  const next: RoleMap = {}
+export function sanitizeRoles(map: RoleMap | undefined, memberIds: string[]): RoleMap {
+  const next = preserveRoles(map, memberIds)
+  const used = new Set(Object.values(next))
+  const leftover = WEEK_ROLES.map(role => role.id).filter(id => !used.has(id))
   for (const memberId of memberIds) {
-    const role = map?.[memberId]
-    if (role && valid.has(role) && !used.has(role)) {
-      next[memberId] = role
-      used.add(role)
-    }
+    if (!next[memberId] && leftover.length) next[memberId] = leftover.shift()!
   }
   return next
 }
@@ -99,8 +125,8 @@ function mulberry32(seed: number) {
   }
 }
 
-export function assignRoles(memberIds: string[], rand: () => number = Math.random): RoleMap {
-  const ids = WEEK_ROLES.map((r) => r.id)
+export function assignRoles(memberIds: string[], rand: () => number = Math.random, catalog: readonly WeekRole[] = WEEK_ROLES): RoleMap {
+  const ids = catalog.map((r) => r.id)
   const shuffled = shuffle(ids, rand)
   const roles: RoleMap = {}
   memberIds.forEach((memberId, i) => {
@@ -114,8 +140,8 @@ export function defaultRoles(weekId: string, memberIds: string[]) {
   return assignRoles(memberIds, mulberry32(hash(weekId)))
 }
 
-export function rollRoles(memberIds: string[]) {
-  return assignRoles(memberIds)
+export function rollRoles(memberIds: string[], catalog: readonly WeekRole[] = WEEK_ROLES) {
+  return assignRoles(memberIds, Math.random, catalog)
 }
 
 export function chipStickerPose(seed: string) {

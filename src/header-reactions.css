@@ -1,0 +1,62 @@
+.header-favorites { display: flex; align-items: center; }
+.header-favorites .reaction-drag-source {
+  width: 30px;
+  height: var(--shell-row-height);
+  flex: none;
+  padding: 0;
+  background: transparent;
+}
+.header-favorites .reaction-drag-source img { width: 21px; height: 21px; }
+.header-favorites .reaction-drag-source:hover { background: var(--hover-fill); }
+.header-favorites .reaction-drag-source[aria-pressed="true"],
+.sticker-panel .reaction-drag-source[aria-pressed="true"] { background: var(--surface-strong); }
+
+.mobile-reactions .reaction-drag-source {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.mobile-reactions .tool-panel .reaction-drag-source[data-touch-dragging]:active { pointer-events: none; }
+
+@media (max-width: 767px) {
+  .board-tools.mobile-reactions {
+    --shell-row-height: 44px;
+    min-width: 0;
+    gap: 0;
+    padding: 0;
+  }
+  .mobile-reactions[data-layout="strip"] { position: relative; }
+  .mobile-reactions[data-layout="strip"] > details { position: static; }
+  .mobile-reactions > details { flex: none; }
+  .mobile-reactions .header-favorites { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .mobile-reactions .reaction-drag-source,
+  .mobile-reactions .tool-trigger {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mobile-reactions .header-favorites .reaction-drag-source:focus-visible { outline-offset: -2px; }
+}
+
+@media (max-width: 360px) {
+  .mobile-reactions .header-favorites .reaction-drag-source { width: 34px; }
+}
+
+.reaction-touch-preview,
+.reaction-carry-preview {
+  --reaction-preview-size: 36px;
+  position: fixed;
+  z-index: 91;
+  inset: 0 auto auto 0;
+  width: var(--reaction-preview-size);
+  height: var(--reaction-preview-size);
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.reaction-touch-preview { translate: -50% calc(-100% - 8px); }
+
+:root.reaction-carry-active [data-reaction-target]:hover,
+:root.reaction-carry-active [data-reaction-target] :is(button, a, [draggable="true"]) {
+  cursor: copy;
+}

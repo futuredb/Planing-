@@ -1,0 +1,34 @@
+.growing-textarea {
+  position: relative;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.growing-textarea > :is(span, textarea) {
+  display: block;
+  margin: 0;
+  padding: var(--composer-padding, 10px 12px);
+  border-width: var(--composer-border, 1px);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Measure wrapped text and trailing newlines without moving the caret or scroll position. */
+.growing-textarea > span {
+  visibility: hidden;
+  min-height: 62px;
+  max-height: clamp(90px, 36dvh, 240px);
+  overflow: hidden;
+  border-style: solid;
+  border-color: transparent;
+}
+
+.growing-textarea > textarea {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  overflow-y: auto;
+  resize: none;
+}

@@ -103,6 +103,8 @@ test('shared backlog formula preserves partial scores, inverted criteria and rou
  const {criteriaScore}=await import('../priority-score.mjs')
  const criteria=[{id:'a',max:3,invert:false,weight:1},{id:'b',max:10,invert:false,weight:2},{id:'c',max:10,invert:true}]
  assert.equal(criteriaScore({},criteria),null)
+ assert.equal(criteriaScore({a:0,b:0,c:0},criteria),null)
+ assert.equal(criteriaScore({a:3,b:0,c:2},criteria),8)
  assert.equal(criteriaScore({a:1},criteria),3.3)
  assert.equal(criteriaScore({a:3,b:5,c:2},criteria),6)
  assert.equal(criteriaScore({a:3,b:10,c:10},criteria),0)

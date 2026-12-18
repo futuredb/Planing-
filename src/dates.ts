@@ -27,13 +27,18 @@ export function isoDate(d: Date) {
   return `${y}-${m}-${day}`
 }
 
-export function weekLabel(weekStart: string) {
+export const SHORT_MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
+
+export function weekDateLabels(weekStart: string) {
   const start = new Date(`${weekStart}T00:00:00`)
   const end = new Date(start)
   end.setDate(end.getDate() + 6)
-  const fmt = (d: Date) =>
-    d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
-  return `${fmt(start)} — ${fmt(end)}`
+  return [start, end].map(date =>
+    `${String(date.getDate()).padStart(2, '0')} ${SHORT_MONTHS[date.getMonth()]}`)
+}
+
+export function weekLabel(weekStart: string) {
+  return weekDateLabels(weekStart).join(' – ')
 }
 
 const SPRINT_SWEETS = [

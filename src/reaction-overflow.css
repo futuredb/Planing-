@@ -1,0 +1,61 @@
+.reaction-wrap[data-fit] {
+  flex: 1 1 32px;
+  min-inline-size: 32px;
+}
+
+.reaction-wrap[data-fit] .reaction-list {
+  flex-wrap: nowrap;
+  width: fit-content;
+  max-width: 100%;
+  gap: 0;
+}
+
+.inbox-meta .reaction-wrap[data-fit] .reaction-list { margin-inline-start: auto; }
+
+.reaction-chips-clip { min-width: 0; overflow: clip; }
+.reaction-chips-measure { display: flex; width: max-content; align-items: center; gap: 4px; }
+.reaction-chips-measure:not(:empty) { margin-inline-end: 4px; }
+.reaction-add ~ .reaction-chips-clip .reaction-chips-measure:not(:empty) { margin-inline: 4px 0; }
+.reaction-wrap[data-fit] .reaction-chip:focus-visible { outline-offset: -2px; }
+
+.reaction-wrap[data-folded] .reaction-chips-clip { width: 0; visibility: hidden; }
+.reaction-wrap[data-fit] .reaction-add { position: relative; flex: none; }
+.reaction-wrap[data-folded] .reaction-add::after {
+  content: '';
+  position: absolute;
+  inset: auto 4px 4px auto;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.reaction-wrap[data-fit] .reaction-popover[popover] {
+  inset: auto;
+  height: max-content;
+  align-content: start;
+  max-width: calc(100vw - 16px);
+}
+
+.reaction-menu-label {
+  grid-column: 1 / -1;
+  padding: 3px 4px 0;
+  color: var(--muted-strong);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: start;
+}
+.reaction-menu-label ~ .reaction-menu-label { padding-block-start: 6px; }
+.reaction-wrap[data-folded] .reaction-popover button { position: relative; }
+.reaction-menu-count {
+  position: absolute;
+  inset: auto 0 0 auto;
+  min-width: 12px;
+  padding: 0 2px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}

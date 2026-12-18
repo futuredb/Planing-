@@ -1,0 +1,410 @@
+:is(.sprint-page, .kanban, .app-main:has(.backlog-page)) {
+  --sprint-column-gap: 24px;
+  --sprint-divider-width: 1px;
+  --sprint-lane-heading-height: 28px;
+  --sprint-lane-icon-size: 16px;
+  --lane-divider-top: calc((var(--sprint-lane-heading-height) - var(--sprint-lane-icon-size)) / 2);
+  --sprint-panel-inset: calc((var(--sprint-column-gap) - var(--sprint-divider-width)) / 2);
+}
+.kanban {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.kanban .board {
+  position: relative;
+  gap: var(--sprint-column-gap);
+}
+
+.kanban .board-column {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+@media (width > 767px) {
+  .kanban-columns .board {
+    flex: 1 0 auto;
+    grid-template-rows: auto 1fr;
+    grid-auto-flow: column;
+    align-items: stretch;
+    row-gap: 0;
+    padding-block-end: 56px;
+    grid-template-columns: repeat(var(--board-columns), minmax(0, 1fr));
+  }
+  .kanban-columns .board-column {
+    position: relative;
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  /* Give shadows room inside the scrolling columns without shifting the cards. */
+  .kanban .column-body {
+    --card-shadow-gutter: 4px;
+    margin-inline: calc(-1 * var(--card-shadow-gutter));
+    padding-inline: var(--card-shadow-gutter);
+  }
+  .kanban-columns .column-body {
+    min-width: 0;
+    margin-block-start: calc(-1 * var(--card-shadow-gutter));
+    padding-block-start: var(--card-shadow-gutter);
+  }
+  .kanban-columns .board-column + .board-column::before {
+    content: '';
+    position: absolute;
+    inset-block: var(--lane-divider-top) -48px;
+    inset-inline-start: calc((var(--sprint-column-gap) + var(--sprint-divider-width)) / -2);
+    inline-size: var(--sprint-divider-width);
+    background: var(--workspace-stroke);
+    pointer-events: none;
+  }
+}
+.kanban .column-head {
+  min-height: var(--sprint-lane-heading-height);
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding: 0 2px;
+}
+
+.kanban .column-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.kanban .column-head > span {
+  min-width: auto;
+  height: auto;
+  background: none;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.kanban .lane-mark {
+  flex: none;
+  inline-size: var(--sprint-lane-icon-size);
+  block-size: var(--sprint-lane-icon-size);
+  color: var(--muted);
+}
+
+.kanban .lane-mark-doing { color: var(--accent); }
+.kanban .lane-mark-done { color: var(--success); }
+.lane-tab-bar { display: none; }
+.kanban .column-list { gap: 6px; }
+
+.kanban .task-card-top .menu-wrap {
+  display: grid;
+  grid-template-rows: var(--card-avatar-size);
+  align-items: center;
+}
+
+.kanban .menu-wrap:has(.card-menu) { z-index: 1; }
+
+.kanban .icon-button.subtle { opacity: 1; color: var(--muted); }
+
+.kanban .column-body:has(.column-empty) {
+  display: flex;
+  flex-direction: column;
+}
+
+.kanban .column-empty {
+  min-height: 64px;
+  justify-content: center;
+  padding: 10px 4px;
+  border: 0;
+  text-align: center;
+}
+
+.kanban .column-empty:has(.column-empty-art) {
+  gap: 12px;
+  padding: 24px 12px;
+}
+
+.column-empty-copy {
+  max-inline-size: 32ch;
+  font-size: .875rem;
+  font-weight: 500;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.column-empty-art + .column-empty-copy { max-inline-size: 20ch; }
+
+.column-empty-art {
+  display: block;
+  width: min(112px, 100%);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.column-empty-art svg { display: block; width: 100%; height: auto; }
+
+@media (hover: hover) {
+  .kanban .task-card:hover { cursor: grab; }
+  .kanban .task-card:active { cursor: grabbing; }
+}
+.item-drag-active .kanban .task-card.item-drop-zone {
+  cursor: copy;
+}
+
+@media (max-width: 767px) {
+  .lane-tab-bar { display: block; min-width: 0; }
+  .lane-tabs { --segment-count: var(--board-columns); }
+  .lane-tabs > button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px 2px;
+    border: 0;
+    background: transparent;
+    font-size: .75rem;
+    font-weight: 650;
+    line-height: 1.25;
+  }
+  .lane-tabs > button[data-insert] {
+    background: var(--accent-soft);
+    color: var(--ink);
+    outline: 1px dashed var(--accent);
+    outline-offset: -2px;
+  }
+  .lane-tab-label { overflow-wrap: anywhere; }
+  .lane-tab-count { color: var(--muted); font-size: .625rem; font-variant-numeric: tabular-nums; }
+  .kanban-columns .board { gap: 12px; }
+  .kanban-columns .column-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .kanban-columns .board-column { min-height: 270px; }
+  .kanban-columns .board-column:has(.reaction-popover) { padding-bottom: 160px; }
+  .kanban-columns .board-column:has(.card-menu) { padding-bottom: calc(6 * var(--menu-row-height) + 2 * var(--menu-inset)); }
+  .kanban .task-card .icon-button.subtle { width: 44px; height: 44px; }
+  .kanban .task-card .reaction-popover { top: calc(100% + 4px); bottom: auto; }
+  .kanban .task-card .reaction-add, .kanban .task-card .reaction-chip { min-width: 32px; height: 32px; }
+}
+.sprint-card-slot,
+.sprint-drop-tail { position: relative; min-width: 0; }
+
+.kanban .board[data-card-drag] { align-items: stretch; scroll-snap-type: none; }
+.kanban .board[data-card-drag] .sprint-card-slot,
+.kanban .board[data-card-drag] .sprint-drop-tail {
+  transition: padding-block-start 140ms cubic-bezier(.2, .8, .2, 1);
+}
+/* The first drop target overlays the empty state without moving it. */
+.sprint-card-slot[data-insert],
+.sprint-drop-tail[data-insert]:not(:has(+ .column-empty)) { padding-block-start: calc(var(--drag-card-height) + 6px); }
+
+.sprint-card-slot[data-insert]::before,
+.sprint-drop-tail[data-insert]::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--drag-card-height);
+  border-radius: var(--radius-menu-item);
+  background: light-dark(
+    color-mix(in srgb, var(--ink) 6%, transparent),
+    color-mix(in srgb, var(--ink) 1.5%, transparent)
+  );
+  pointer-events: none;
+}
+.board-column:has(.sprint-card-slot) .sprint-drop-tail[data-insert]::before { top: 6px; }
+
+.kanban .sprint-card-slot[data-drag-source] > .task-card,
+.matrix-stage-row[data-reordering],
+.week-goal-empty {
+  --skeleton-ink: light-dark(
+    color-mix(in srgb, var(--ink) 13%, transparent),
+    color-mix(in srgb, var(--ink) 7%, transparent)
+  );
+}
+.kanban .sprint-card-slot[data-drag-source] > .task-card {
+  background: transparent;
+  box-shadow: none;
+  transition: none;
+}
+.sprint-card-outline { display: none; }
+.sprint-card-slot[data-drag-source] > .task-card > :not(.sprint-card-outline) { visibility: hidden; }
+.sprint-card-slot[data-drag-source] .sprint-card-outline,
+.matrix-stage-row[data-reordering] > .sprint-card-outline,
+.week-goal-empty .sprint-card-outline {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--skeleton-ink);
+}
+.sprint-card-outline rect {
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  rx: calc(var(--radius-menu-item) - 1px);
+}
+.sprint-card-slot[data-drag-source] > .task-card::before,
+.sprint-card-slot[data-drag-source] > .task-card::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  left: 14px;
+}
+.sprint-card-slot[data-drag-source] > .task-card::after {
+  top: 14px;
+  width: 64%;
+  height: 26px;
+  background: radial-gradient(circle at 13px 50%, var(--skeleton-ink) 12px, transparent 13px),
+    linear-gradient(var(--skeleton-ink), var(--skeleton-ink)) 32px center / calc(100% - 32px) 7px no-repeat;
+}
+.sprint-card-slot[data-drag-source] > .task-card::before {
+  bottom: 23px;
+  width: 24px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--skeleton-ink);
+}
+.kanban.sprint-drag-preview {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 1000;
+  display: block;
+  pointer-events: none;
+  will-change: transform;
+}
+.sprint-drag-preview .task-card { box-shadow: var(--shadow-popover); }
+.card-drag-surface {
+  --morph-duration: 170ms;
+  --morph-ease: cubic-bezier(.2, .75, .25, 1);
+  position: relative;
+  contain: layout;
+  width: var(--drag-card-width);
+  height: var(--drag-card-height);
+  overflow: clip;
+  border-radius: var(--radius-menu-item);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-popover);
+  translate: 0 0;
+  transition: width var(--morph-duration) var(--morph-ease), height var(--morph-duration) var(--morph-ease),
+    border-radius var(--morph-duration) var(--morph-ease), translate var(--morph-duration) var(--morph-ease);
+}
+.sprint-drag-preview .card-drag-surface > .task-card {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--drag-card-width);
+  background: transparent;
+  box-shadow: none;
+}
+.card-drag-surface[data-compact] {
+  --morph-duration: 195ms;
+  --drag-details-opacity: 0;
+  --drag-details-fade: 85ms;
+  --drag-details-delay: 0s;
+  --drag-chip-left-limit: calc(var(--drag-grab-x) - var(--drag-pointer-x) + 4px);
+  --drag-chip-right-limit: calc(var(--drag-chip-left-limit) + 100vw - var(--drag-chip-width) - 8px);
+  width: var(--drag-chip-width);
+  height: var(--drag-chip-height);
+  border-radius: calc(var(--drag-chip-height) / 2);
+  translate: clamp(var(--drag-chip-left-limit), calc(var(--drag-grab-x) - var(--drag-chip-width) / 2), var(--drag-chip-right-limit))
+    calc(var(--drag-grab-y) - 100% - var(--drag-chip-lift, 8px));
+}
+.card-drag-surface[data-touch] { --drag-chip-lift: 12px; }
+.card-drag-surface :is(.assignee-trigger > .face, .task-people > .task-number) {
+  position: relative;
+  z-index: 1;
+  translate: 0 0;
+  transition: translate var(--morph-duration) var(--morph-ease);
+}
+.card-drag-surface[data-compact] :is(.assignee-trigger > .face, .task-people > .task-number) {
+  translate: var(--drag-chip-offset);
+}
+.card-drag-surface :is(
+  .task-card > :not(.task-card-top, .task-card-bottom),
+  .task-card-top > :not(.task-title-line),
+  .task-title-line > :not(.assignee-trigger),
+  .task-card-bottom > :not(.task-people),
+  .task-people > :not(.task-number)
+) {
+  opacity: var(--drag-details-opacity, 1);
+  transition: opacity var(--drag-details-fade, 115ms) ease-out var(--drag-details-delay, 45ms);
+}
+.card-hold-ring {
+  position: fixed;
+  z-index: 1002;
+  width: 60px;
+  height: 60px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: conic-gradient(var(--ink) var(--hold-progress, 0%), var(--control-line) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), black calc(100% - 4px));
+  pointer-events: none;
+}
+.sprint-drop-layer { pointer-events: none; }
+.sprint-drop-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 990;
+  background: var(--backdrop);
+  opacity: 0;
+}
+.sprint-drop-layer[data-active] .sprint-drop-backdrop { opacity: 1; }
+.sprint-drop-zone {
+  position: fixed;
+  z-index: 1001;
+  width: min(144px, calc(100% - 24px));
+  height: 48px;
+  margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: auto;
+  background: var(--surface-strong);
+  color: var(--muted-strong);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-control);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  font-size: 13px;
+  font-weight: 550;
+}
+.sprint-drop-layer[data-active] .sprint-drop-zone {
+  border-color: var(--control-line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sprint-drop-backdrop { transition: opacity 100ms ease-out; }
+}
+@media (forced-colors: active) {
+  .lane-tabs > button[data-insert] { outline-color: Highlight; }
+  .sprint-drop-layer[data-active] .sprint-drop-zone { border-color: Highlight; }
+  .card-hold-ring {
+    forced-color-adjust: none;
+    background: conic-gradient(Highlight var(--hold-progress, 0%), GrayText 0);
+  }
+}
+@media (any-pointer: coarse) {
+  .kanban .sprint-card-slot > .task-card { -webkit-touch-callout: none; }
+}
+.sprint-card-dragging,
+.sprint-card-dragging * { cursor: grabbing !important; user-select: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .card-drag-surface,
+  .card-drag-surface * { transition: none !important; }
+  .kanban .board[data-card-drag] .sprint-card-slot,
+  .kanban .board[data-card-drag] .sprint-drop-tail { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .kanban .task-card,
+  .kanban .action-menu,
+  .kanban .reaction-popover { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .kanban .task-card .reaction-chip.mine { outline: 1px solid Highlight; }
+}

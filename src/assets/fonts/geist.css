@@ -1,0 +1,8 @@
+/* Vercel Geist 1.9.2 • https://github.com/vercel/geist-font/releases/tag/v1.9.2 */
+@font-face {
+  font-family: 'Geist Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./geist-sans-variable.woff2) format('woff2');
+}

@@ -1,6 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react'
 import { chromium, expect } from '@playwright/test'
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..')
 const dir=path.join(root,'output/share')
@@ -42,12 +45,18 @@ story=story.replace(/href="Funban-interactive.html" target="_blank" rel="noopene
 story=story.replace('<main>','<main id="presentation">')
 story=story.replace('Скриншоты локальной версии. В этом файле можно раскрывать пояснения и примеры; работа с карточками и запуск ИИ доступны в самом приложении.','В демоверсии — 50 задач бэклога и 2 входящие из локального показа. Открывайте карточки, подтверждайте баллы и проверяйте отсчёт дней. Рекомендации сохранены заранее; новых ИИ-запусков нет.')
 story=story.replace('<details open><summary>Открытая рекомендация','<details><summary>Открытая рекомендация')
-story=story.replace('<summary>Входящие</summary>','<summary>Входящие</summary><a class="button" href="#demo" data-demo="inbox">Попробовать во входящих →</a>')
+const icon = glyph => renderToStaticMarkup(createElement(glyph, {size: 14, 'aria-hidden': true, focusable: false}))
+story=story.replace('<summary>Входящие</summary>',`<summary>Входящие</summary><a class="button" href="#demo" data-demo="inbox">Попробовать во входящих ${icon(ArrowRight)}</a>`)
 story=story.replace(/<footer>[\s\S]*?<\/footer>/,'<footer>Автономный показ для команды · 14 ноября 2026. Презентация и кликабельный Funban находятся в одном файле. Изменения действуют только в демо; сервер и ИИ-запуски не используются. Для перехода к внешним источникам нужен интернет.</footer>')
+story=story.replaceAll('<summary>', `<summary>${icon(ChevronRight)} `)
+  .replace(/ \u2197<\/a>/g, ` ${icon(ArrowRight)}</a>`)
 const app=fs.readFileSync(path.join(dir,'Funban-interactive.html'),'utf8')
 const embedded=JSON.stringify(app).replace(/</g,'\\u003c')
-const shell=`<style>[hidden]{display:none!important}#demo-shell{position:fixed;inset:0;background:#f3f4f1;z-index:20;display:flex;flex-direction:column}#demo-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 18px;border-bottom:1px solid #dce1dc;background:white;min-height:52px;font:14px Arial,sans-serif}#demo-back{border:1px solid #dce1dc;border-radius:10px;background:white;color:#2563eb;padding:9px 14px;font:600 14px Arial,sans-serif;cursor:pointer}#demo-back:focus-visible{outline:3px solid #97b5ff}#demo-frame{width:100%;flex:1;min-height:0;border:0}body.show-demo{overflow:hidden}@media(max-width:600px){#demo-bar span{font-size:12px}}</style>
-<div id="demo-shell" hidden><div id="demo-bar"><button id="demo-back">← К презентации</button><span>Funban · офлайн-демо</span></div><iframe id="demo-frame" title="Кликабельная демоверсия Funban"></iframe></div>
+const shell=`<style>
+summary{list-style:none}summary::-webkit-details-marker{display:none}
+summary>svg,.button>svg,#demo-back>svg{vertical-align:-.15em}details[open]>summary>svg{transform:rotate(90deg)}
+[hidden]{display:none!important}#demo-shell{position:fixed;inset:0;background:#f3f4f1;z-index:20;display:flex;flex-direction:column}#demo-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 18px;border-bottom:1px solid #dce1dc;background:white;min-height:52px;font:14px Arial,sans-serif}#demo-back{border:1px solid #dce1dc;border-radius:10px;background:white;color:#2563eb;padding:9px 14px;font:600 14px Arial,sans-serif;cursor:pointer}#demo-back:focus-visible{outline:3px solid #97b5ff}#demo-frame{width:100%;flex:1;min-height:0;border:0}body.show-demo{overflow:hidden}@media(max-width:600px){#demo-bar span{font-size:12px}}</style>
+<div id="demo-shell" hidden><div id="demo-bar"><button id="demo-back">${icon(ArrowLeft)} К презентации</button><span>Funban · офлайн-демо</span></div><iframe id="demo-frame" title="Кликабельная демоверсия Funban"></iframe></div>
 <script id="demo-document" type="application/json">${embedded}</script>
 <script>
 const shell=document.getElementById('demo-shell'),frame=document.getElementById('demo-frame'),presentation=document.getElementById('presentation');let ready=false,view='backlog',trigger=null,position=0;

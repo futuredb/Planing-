@@ -1,12 +1,12 @@
 import { conceptTeamContext } from './trendwatch-concepts.mjs'
-import { reviewDate, priorityReviewState, REVIEW_PERIOD_MS } from './priority-score.mjs'
+import { criteriaScore, reviewDate, priorityReviewState, REVIEW_PERIOD_MS } from './priority-score.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { fork } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { startSchema, confirmationSchema, snapshot, fingerprint, validScore, validatedRecommendation, researchStopMessage } from './trendwatch-contract.mjs'
+import { buckets, startSchema, confirmationSchema, snapshot, fingerprint, validScore, validatedRecommendation, researchStopMessage } from './trendwatch-contract.mjs'
 import { compactMaterials, packetHash, reviewPacket, reviewImportSchema, validateSavedReview, reviewReport } from './trendwatch-lite.mjs'
 import { launchOpenRouter, openRouterErrorMessage, safeOpenRouterDiagnostics } from './trendwatch-openrouter.mjs'
 import { launchCodex, codexErrorMessage } from './trendwatch-codex.mjs'
@@ -345,13 +345,16 @@ export function createTrendwatchService({ repository, directory, enabled=false, 
         if(!item||!['inbox','backlog'].includes(item.lane)||isStale(job,state)||(reviewDate(job)!==null&&Date.now()>=reviewDate(job)))throw fail(409,'Рекомендация устарела: изменился контекст или прошло 30 дней. Обновите её или оцените задачу вручную.')
         if(!compact&&(!state.criteria.length||Object.keys(input.scores).length!==state.criteria.length||state.criteria.some(c=>!Object.hasOwn(input.scores,c.id)||!validScore(input.scores[c.id],c))))throw fail(422,'Заполните все критерии в пределах их шкал')
         const criterionScores=compact&&['criteria-v1','criteria-v2'].includes(job.priorityPolicy)?Object.fromEntries(job.recommendation.scores.filter(s=>s.value!==null).map(s=>[s.criterionId,s.value])):null
+        if (input.matrixBucket && !(state.matrixStages?.some(stage => stage.id === input.matrixBucket) ?? buckets.includes(input.matrixBucket))) {
+          throw fail(422, 'На доске нет выбранного этапа.')
+        }
         if(compact&&Object.hasOwn(input,'matrixBucket')&&(!Object.hasOwn(input,'expectedMatrixBucket')||input.expectedMatrixBucket!==(item.matrixBucket??null)))throw fail(409,'Стопка изменилась. Проверьте новое положение карточки.')
         const matrixBucket=compact?(input.score===0?null:Object.hasOwn(input,'matrixBucket')?input.matrixBucket:item.matrixBucket??null):input.matrixBucket
         const decision={jobId:job.id,confirmedAt:Date.now(),confirmedBy:actor.id,confirmedByName:actor.name,scores:compact?(criterionScores??item.scores):input.scores,matrixBucket,comment:input.comment??'',...(compact?{score:input.score,...(job.priorityPolicy==='criteria-v2'?{preliminary:job.recommendation.preliminary}:{})}: {})}
         Object.assign(item,{...(compact?{priorityScore:input.score,...(input.score===0&&(item.lane==='backlog'||item.matrixBucket!=null)||Object.hasOwn(input,'matrixBucket')?{matrixBucket}:{}),...(criterionScores?{scores:criterionScores}:{})}:{scores:input.scores,matrixBucket,lane:'backlog',sprintId:null,archivedAt:null}),trendwatchDecision:decision})
         // Confirming an incoming task saves the lead's score and moves it atomically.
         if(item.lane==='inbox')Object.assign(item,{lane:'backlog',sprintId:null,archivedAt:null})
-        if(criterionScores&&input.score===job.recommendation.score)delete item.priorityScore
+        if(criterionScores&&input.score===job.recommendation.score&&input.score===criteriaScore(criterionScores,state.criteria))delete item.priorityScore
         item.priorityReview={reviewedAt:decision.confirmedAt}
         if(compact)decision.reviewFingerprint=fingerprint(snapshot(item,state.criteria))
         if(!compact)delete item.priorityScore

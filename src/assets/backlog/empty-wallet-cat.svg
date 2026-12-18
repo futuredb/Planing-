@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="32 -44 706 706" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --outline: light-dark(#0000001e, #ffffff15);
+      --detail: light-dark(#00000018, #ffffff12);
+      --fur-accent: light-dark(#00000009, #ffffff09);
+      --ear: light-dark(#0000000b, #ffffff0f);
+      --bow: light-dark(#0000000c, #ffffff0c);
+      --eye-white: light-dark(#ffffff, #ffffff1b);
+      --pupil: light-dark(#0000001e, #ffffff05);
+      --glint: light-dark(#ffffff, #ffffff23);
+      --leather: light-dark(#0000000e, #ffffff0f);
+      --lining: light-dark(#00000007, #ffffff07);
+    }
+  </style>
+
+  <!-- Fur stays open to the board. The cheek patch meets the bow and wallet. -->
+  <path fill="var(--ear)" d="M241 97Q237 121 294 152Q309 130 337 119Q282 99 241 97Z
+    M597 118Q620 134 631 155Q671 142 695 102Q698 93 684 95Q657 97 597 118Z"/>
+  <path fill="var(--fur-accent)" d="M266 293Q351 335 416 249Q431 226 454 227Q478 226 491 249Q555 336 650 291
+    Q618 340 541 370L537 347Q533 336 510 345L479 360Q458 349 436 361Q400 338 381 339Q373 345 374 372L282 315Z"/>
+  <g stroke="var(--outline)" stroke-width="4">
+    <path d="M283 316Q251 282 236 254L256 257L237 231L264 235L248 218Q259 215 264 204L294 155
+      C258 139 218 96 251 90C278 81 338 104 382 98C422 92 456 63 454 34Q480 49 474 83Q498 67 505 47
+      Q518 59 503 85Q521 79 533 66Q537 77 524 90C577 112 646 83 680 89C722 93 680 141 631 157
+      L653 207Q657 219 668 221L653 237L677 236L653 260L676 256Q633 345 541 370"/>
+    <path d="M570 358Q601 364 629 434 M551 426Q526 469 530 511 M328 532Q305 579 273 587Q230 601 207 574
+      M273 588Q262 615 257 633 M576 573Q586 605 590 631"/>
+  </g>
+
+  <!-- The cutouts keep the eye whites and pupils on separate fills. -->
+  <g fill="var(--eye-white)" fill-rule="evenodd">
+    <path d="M429 211C429 242 405 267 376 267C344 267 322 244 322 216C322 185 346 158 376 158C406 158 429 181 429 211Z
+      M418 210C418 186 399 169 377 169C356 169 341 186 341 209C341 234 358 251 379 251C402 251 418 232 418 210Z"/>
+    <path d="M598 216C598 247 573 270 544 270C513 270 489 247 489 216C489 185 512 159 542 159C573 159 598 183 598 216Z
+      M581 211C581 187 565 171 544 171C522 171 506 189 506 211C506 235 523 253 544 253C565 253 581 235 581 211Z"/>
+  </g>
+  <g fill="var(--pupil)">
+    <path d="M418 210C418 232 402 251 379 251C358 251 341 234 341 209C341 186 356 169 377 169C399 169 418 186 418 210Z"/>
+    <path d="M581 211C581 235 565 253 544 253C523 253 506 235 506 211C506 189 522 171 544 171C565 171 581 187 581 211Z"/>
+  </g>
+  <g fill="var(--glint)">
+    <circle cx="363" cy="195" r="7"/><circle cx="521" cy="197" r="7"/>
+  </g>
+  <path fill="var(--ear)" stroke="var(--detail)" stroke-width="3"
+    d="M430 249C430 235 480 233 481 249C481 260 467 273 455 273C443 273 431 260 430 249Z"/>
+  <path stroke="var(--outline)" stroke-width="3.6"
+    d="M340 142Q369 120 405 124 M517 124Q553 119 581 138 M455 274V290 M435 281Q438 293 432 304
+      M476 281Q472 294 480 304 M436 292Q455 288 474 292"/>
+
+  <!-- Bow ends stop at the clasp; the left tail is partly covered by the wallet. -->
+  <g fill="var(--bow)" stroke="var(--detail)" stroke-width="3">
+    <path d="M374 372Q375 339 382 339Q403 339 437 360Q422 380 431 402Q414 414 397 422L390 389Z"/>
+    <path d="M479 362Q507 344 533 342Q545 342 539 389Q536 426 530 426Q512 426 478 405Q493 384 479 362Z"/>
+    <circle cx="456" cy="385" r="27"/>
+  </g>
+  <path stroke="var(--detail)" stroke-width="4" d="M446 385L453 391L467 379"/>
+
+  <!-- A wide open pocket, a folded gusset and a front lip. -->
+  <path fill="var(--lining)" d="M91 388L235 314Q245 309 255 316L379 394L308 452L248 546L186 475L174 450L56 448Z"/>
+  <path fill="var(--leather)" d="M92 391L112 441L57 445Z M249 316L375 394L304 448L295 351Z
+    M313 458L385 401L406 500Q409 511 399 513L287 526Z"/>
+  <path fill="var(--leather)" d="M54 450Q108 447 166 449Q177 449 179 459L187 501Q180 493 176 495
+    Q163 474 146 490Q128 474 117 496Q111 504 112 519L76 533Q69 536 66 526Z"/>
+  <g stroke="var(--outline)" stroke-width="4">
+    <path d="M113 520L77 535Q68 539 65 527L49 459Q46 451 50 442L80 386Q83 379 93 374L229 305
+      Q242 298 252 302Q279 311 384 380Q393 385 395 397L415 496Q418 514 405 518L282 532L253 557
+      Q247 565 241 560L208 535"/>
+    <path d="M56 445Q114 440 165 444Q178 444 181 457L189 500 M95 387L232 316Q245 309 256 316L379 392
+      Q344 420 309 451Q273 501 248 548L207 512"/>
+  </g>
+
+  <!-- Paws. Three curves describe the grip and the open palm. -->
+  <g fill="var(--fur-accent)" stroke="var(--outline)" stroke-width="3.8">
+    <path d="M113 517C114 496 126 475 144 490L148 494C157 479 177 479 182 501L184 505
+      C196 495 208 505 209 523C210 538 207 549 207 549L227 555Q217 573 201 571Q186 572 175 564
+      Q157 570 144 551Q121 553 115 533Q112 526 113 517Z"/>
+    <path d="M536 527C527 512 531 488 543 473C568 439 614 425 656 440Q686 427 699 430
+      C730 431 729 462 703 476Q684 487 664 483Q672 496 673 514
+      C699 529 695 556 676 564Q657 574 640 559C638 593 595 601 582 572
+      C563 586 541 583 532 570Q522 555 536 527Z"/>
+  </g>
+  <path stroke="var(--detail)" stroke-width="3.5" d="M148 494Q135 515 139 538 M184 505Q164 522 172 549
+    M536 527L546 516 M582 572Q579 554 585 534 M640 559Q640 542 629 525 M673 514Q662 506 649 513"/>
+  <g fill="var(--ear)">
+    <ellipse cx="611" cy="501" rx="35" ry="15" transform="rotate(-16 611 501)"/>
+    <ellipse cx="557" cy="542" rx="12" ry="15" transform="rotate(42 557 542)"/>
+    <ellipse cx="610" cy="548" rx="15" ry="16"/>
+    <ellipse cx="662" cy="532" rx="15" ry="12" transform="rotate(27 662 532)"/>
+  </g>
+</svg>

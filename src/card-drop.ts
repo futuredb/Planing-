@@ -3,13 +3,15 @@ import { memberDropBind } from './member'
 import { stickerDropBind, type StickerId } from './stickers'
 
 export function cardDropBind(
-  onAssign: (memberId: string, fromItemId?: string | null) => void,
+  itemId: string,
+  onAssign: (memberId: string | null, fromItemId?: string | null) => void,
   onReaction: (sticker: StickerId) => void,
 ) {
   const memberDrop = memberDropBind(onAssign)
   const stickerDrop = stickerDropBind((sticker) => onReaction(sticker))
 
   return {
+    'data-reaction-target': itemId,
     onDragEnter: (event: DragEvent) => {
       memberDrop.onDragEnter(event)
       stickerDrop.onDragEnter(event)

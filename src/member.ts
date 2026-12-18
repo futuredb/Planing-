@@ -17,14 +17,36 @@ export function memberAvatar(member: Member) {
   return member.avatar || DEFAULT_AVATARS[member.id] || DEFAULT_AVATARS.m1
 }
 
-export function startMemberDrag(event: DragEvent, memberId: string, fromItemId?: string) {
-  event.dataTransfer.setData(MEMBER_MIME, memberId)
-  event.dataTransfer.setData('text/plain', `member:${memberId}`)
+function setMemberDragImage(event: DragEvent<HTMLElement>) {
+  const source = event.currentTarget
+  const bounds = source.getBoundingClientRect()
+  // Keep the snapshot independent of the toolbar and the popover that hides during a drag.
+  const preview = source.cloneNode(true) as HTMLElement
+  preview.classList.add('member-drag-preview')
+  preview.inert = true
+  preview.setAttribute('aria-hidden', 'true')
+  preview.style.left = `${bounds.left}px`
+  preview.style.top = `${bounds.top}px`
+  preview.style.maxWidth = `${bounds.width}px`
+  preview.style.height = `${bounds.height}px`
+  document.body.append(preview)
+  const { width, height } = preview.getBoundingClientRect()
+  event.dataTransfer.setDragImage(preview,
+    Math.max(0, Math.min(width - 1, event.clientX - bounds.left)),
+    Math.max(0, Math.min(height - 1, event.clientY - bounds.top)),
+  )
+  requestAnimationFrame(() => preview.remove())
+}
+
+export function startMemberDrag(event: DragEvent<HTMLElement>, memberId: string | null, fromItemId?: string) {
+  event.dataTransfer.setData(MEMBER_MIME, memberId ?? '')
+  event.dataTransfer.setData('text/plain', `member:${memberId ?? ''}`)
   if (fromItemId) {
     event.dataTransfer.setData(MEMBER_FROM, fromItemId)
     beginDetach({ kind: 'member', itemId: fromItemId })
   }
   event.dataTransfer.effectAllowed = 'copyMove'
+  setMemberDragImage(event)
   document.documentElement.classList.add('item-drag-active')
 }
 
@@ -41,14 +63,14 @@ export function readMemberFromItem(event: DragEvent) {
 
 export function readMemberDrop(event: DragEvent) {
   const typed = event.dataTransfer.getData(MEMBER_MIME)
-  if (typed) return typed
+  if (event.dataTransfer.types.includes(MEMBER_MIME)) return typed || null
   const plain = event.dataTransfer.getData('text/plain')
-  if (plain.startsWith('member:')) return plain.slice(7)
-  return null
+  if (plain.startsWith('member:') && plain.length > 7) return plain.slice(7)
+  return undefined
 }
 
 export function memberDropBind(
-  onAssign: (memberId: string, fromItemId?: string | null) => void,
+  onAssign: (memberId: string | null, fromItemId?: string | null) => void,
 ) {
   function isMemberDrag(event: DragEvent) {
     return Array.from(event.dataTransfer.types).includes(MEMBER_MIME)
@@ -71,10 +93,10 @@ export function memberDropBind(
     },
     onDrop: (event: DragEvent) => {
       const memberId = readMemberDrop(event)
-      if (!memberId) return
+      if (memberId === undefined) return
       event.preventDefault()
       event.stopPropagation()
-      event.currentTarget.classList.remove('item-drop-over')
+      endMemberDrag()
       markDropConsumed()
       onAssign(memberId, readMemberFromItem(event) || null)
     },

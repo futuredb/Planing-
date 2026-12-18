@@ -1,0 +1,221 @@
+.page.team-portraits {
+  --team-photo-ink: #fff;
+  --team-photo-scrim: rgb(9 9 14 / 69%);
+  max-width: 700px;
+  margin-inline: auto;
+}
+
+.team-page-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 14px; }
+.team-add-button, .team-shuffle-button { gap: 6px; }
+
+.team-list.roster {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-list.roster > .roster-person {
+  position: relative;
+  min-width: 0;
+}
+
+.roster-portrait {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-control);
+  background: var(--surface-strong);
+  color: var(--team-photo-ink);
+}
+
+.roster-photo, .roster-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.roster-photo {
+  overflow: hidden;
+  padding: 0;
+  background: var(--surface-strong);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.roster-photo img { object-fit: cover; object-position: center 42%; }
+.roster-photo:focus-visible { outline-offset: -3px; }
+.roster-initial { font-size: 56px; font-weight: 650; }
+.roster-edit {
+  position: absolute;
+  inset: 9px auto auto 9px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--team-photo-scrim);
+  color: var(--team-photo-ink);
+}
+
+.roster-caption {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(0deg, var(--team-photo-scrim), transparent 78px);
+  pointer-events: none;
+}
+
+.roster-caption > * { pointer-events: auto; }
+
+.roster-role[data-role-glyph="palette"] { --role-paper: light-dark(#f4dfea, #493044); --role-ink: light-dark(#743051, #ffd8ed); }
+.roster-role[data-role-glyph="lightbulb"] { --role-paper: light-dark(#faeac0, #473c21); --role-ink: light-dark(#644600, #ffe299); }
+.roster-role[data-role-glyph="glasses"] { --role-paper: light-dark(#e2dff7, #383144); --role-ink: light-dark(#504177, #e3d9ff); }
+.roster-role[data-role-glyph="target"] { --role-paper: light-dark(#dceafb, #293a4c); --role-ink: light-dark(#2b5276, #c8e3ff); }
+.roster-role[data-role-glyph="binoculars"] { --role-paper: light-dark(#dfeada, #2c3c2b); --role-ink: light-dark(#385632, #d6efca); }
+
+.roster-role {
+  position: absolute;
+  inset: 9px 9px auto auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: calc(100% - 55px);
+  min-height: 32px;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: var(--radius-menu-item);
+  background: var(--role-paper, var(--surface-strong));
+  color: var(--role-ink, var(--ink));
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.roster-role > svg { flex: none; }
+.roster-role > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roster-role:hover { background: color-mix(in srgb, var(--role-paper, var(--surface-strong)) 91%, var(--role-ink, var(--ink))); }
+
+.roster-text {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 5px;
+  background: transparent;
+  text-align: start;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.roster-name {
+  position: absolute;
+  inset: auto auto 5px 9px;
+  max-width: calc(100% - 18px);
+  max-height: calc(100% - 62px);
+  min-height: 36px;
+  overflow: hidden;
+  padding: 4px;
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -.035em;
+}
+
+.roster-text-measure { display: block; visibility: hidden; pointer-events: none; }
+
+.roster-text textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: inherit;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  white-space: inherit;
+  overflow-wrap: inherit;
+  overflow: hidden;
+  resize: none;
+  appearance: none;
+}
+
+.roster-name textarea { overflow: auto; }
+.roster-name textarea::placeholder { color: inherit; }
+.roster-text textarea:focus { outline: none; }
+:root:not([data-pointer-focus]) .roster-text textarea:focus-visible {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  text-underline-offset: 3px;
+}
+
+.roster-edit-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+
+:where(.roster-edit-actions) button {
+  display: inline-grid;
+  place-items: center;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 4px;
+  border-radius: var(--radius-menu-item);
+  background: var(--surface-strong);
+  color: var(--ink);
+}
+
+.roster-photo-actions {
+  position: absolute;
+  z-index: 1;
+  inset: auto 7px 7px;
+  display: grid;
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-menu-item);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.team-add-duty { padding-block: 8px; resize: vertical; }
+.team-add-photo { width: 100%; min-width: 0; min-height: 36px; }
+
+@media (max-width: 767px) {
+  .roster-role {
+    position: static;
+    display: flex;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 44px;
+    max-width: 100%;
+    padding-inline: 12px;
+    background: transparent;
+    color: var(--role-ink, var(--muted-strong));
+    text-align: start;
+  }
+  .roster-role:is(:hover, :active) { background: transparent; color: var(--ink); }
+}
+
+@media (max-width: 600px) {
+  .team-list.roster { gap: 12px; }
+  .roster-portrait { aspect-ratio: 1; }
+  .roster-name { font-size: 21px; }
+}
+
+@media (max-width: 420px) {
+  .roster-role > svg { display: none; }
+}
+
+@media (pointer: coarse) {
+  .team-add-button, .team-shuffle-button, .roster-role, :where(.roster-edit-actions) button { min-height: 44px; }
+  :where(.roster-edit-actions) button { min-width: 44px; }
+}

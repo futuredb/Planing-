@@ -1225,6 +1225,13 @@ test('карточки и отметка выполнения относятся
   expect(await light()).toBe(originalLight)
 })
 
+// A round trip to the test process can outlast the 100 ms turn.
+async function pauseStickerOnClick(rotor: Locator) {
+  await rotor.evaluate(node => {
+    document.addEventListener('click', () => node.getAnimations()[0]?.pause(), { once: true })
+  })
+}
+
 test('стикер внутри карточки отмечает только свой результат и сохраняет отметку', async ({ page }) => {
   const state = createSeed()
   const sprint = state.sprints[0]
@@ -1256,6 +1263,7 @@ test('стикер внутри карточки отмечает только �
   const foilBox = (await rotor.boundingBox())!
   const ink = rotor.locator('linearGradient stop').nth(1)
   const originalFoil = await ink.evaluate(node => getComputedStyle(node).stopColor)
+  await pauseStickerOnClick(rotor)
   await stickers.nth(1).click(nearEdge)
   const frames = await rotor.evaluate(async node => {
     const [turn] = node.getAnimations()
@@ -1337,6 +1345,7 @@ test('каждое нажатие по вращающемуся стикеру �
   const initialColor = await ink.evaluate(stop => getComputedStyle(stop).stopColor)
   const box = (await button.boundingBox())!
   const click = () => page.mouse.click(box.x + 10, box.y + 10)
+  await pauseStickerOnClick(rotor)
   await click()
   const turn = await rotor.evaluateHandle(n => n.getAnimations()[0])
   const duration = await turn.evaluate(a => Number(a.effect!.getTiming().duration))

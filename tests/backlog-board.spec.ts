@@ -910,6 +910,7 @@ test('сводка показывает троеточие при наведен
 
 test('на телефоне карточку можно перенести в другую колонку матрицы через край или через её вкладку', async ({ page, context }) => {
   test.skip(!isMobile(page))
+  await page.clock.install()
   await openMatrix(page)
   const inbox = page.locator('#matrix-column-inbox')
   const source = inbox.locator('.sprint-card-slot').first()
@@ -931,12 +932,16 @@ test('на телефоне карточку можно перенести в д
   }
 
   const start = await pickUp(source)
+  // Hold at the edge for just one page turn, even on a busy runner.
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000))
   await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: page.viewportSize()!.width - 4, y: start.y }] })
+  await page.clock.runFor(500)
   await expect(next).toHaveAttribute('aria-pressed', 'true')
   await expect(inbox).toBeHidden()
   await expect(page.locator('.sprint-drag-preview')).toBeVisible()
   const body = (await destination.locator('.column-body').boundingBox())!
   await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x, y: body.y + 24 }] })
+  await page.clock.resume()
   await expect(destination.locator('[data-insert]')).toHaveCount(1)
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   const placed = destination.locator(`[data-card-id="${id}"]`)

@@ -85,6 +85,35 @@ async function run() {
   await check('PDF/видео/HTML отдаются безопасно и без потерь',async()=>{await reset();const s=await state();s.items[0].attachments=[{id:'pdf',name:'файл.pdf',mime:'application/pdf',dataUrl:'data:application/pdf;base64,JVBERi0xLjQ='},{id:'video',name:'video.mp4',mime:'video/mp4',dataUrl:'data:video/mp4;base64,AAAAAA=='},{id:'html',name:'page.html',mime:'text/html',dataUrl:'data:text/html;base64,PGI+aGk8L2I+'}];assert((await save(s)).ok,'Вложения не приняты');for(const id of ['pdf','video','html']){const r=await fetch(`/__test/direct/api/attachments/${id}`);assert(r.ok,`${id} ${r.status}`);assert((await r.arrayBuffer()).byteLength>0,'Пустой файл');if(id!=='video')assert(r.headers.get('content-disposition')?.startsWith('attachment;'),'Нет скачивания')}})
   await check('Файлы без MIME-типа и пустые файлы скачиваются',async()=>{await reset();const s=await state();s.items[0].attachments=await filesToAttachments([new File(['unknown content'],'custom.xyz'),new File([],'empty.bin')]);assert((await save(s)).ok,'Файлы не сохранены');for(const a of s.items[0].attachments){const r=await fetch(`/__test/direct/api/attachments/${a.id}`);assert(r.ok,`${a.name} ${r.status}`);assert((await r.arrayBuffer()).byteLength===(a.name==='empty.bin'?0:15),'Размер изменился')}})
   await check('MCP: доступ без токена закрыт',async()=>{await reset();const r=await fetch('/__test/direct/mcp',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert(r.status===401,`MCP ${r.status}`)})
+  await check('MCP: личный токен, архив по номеру, перезапуск и отзыв', async () => {
+    const initial = await reset()
+    const task = initial.items.find(t => t.id === 'single')!
+    const url = '/__test/direct/api/mcp/tokens'
+    const issued = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Codex preview', memberId: null, lifetimeMinutes: 5 }),
+    })
+    assert(issued.status === 201, 'Не удалось создать токен')
+    const { id, token } = await issued.json()
+    const taskId = '#' + task.number
+    const call = (name: string, args: object) => rpc('tools/call', { name, arguments: args }, token).then(toolJson)
+    assert((await call('get_task', { taskId })).task.id === task.id, 'Неверный номер задачи')
+    await call('update_task', { taskId, lane: 'archive', requestId: 'personal-archive' })
+    assert((await fetch('/__test/restart', {method:'POST'})).ok, 'Не удалось перезапустить тестовую доску')
+    assert((await call('get_task', { taskId })).task.lane === 'archive', 'Перенос не сохранился')
+    assert((await fetch(url + '/' + id, { method: 'DELETE' })).status === 204, 'Ошибка отзыва')
+    const denied = await fetch('/__test/direct/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + token } })
+    assert(denied.status === 401, 'Отозванный токен принимается')
+  })
+  await check('MCP: установщики Codex доступны с доски без встроенного ключа', async () => {
+    for (const file of ['install-macos.sh', 'install-windows.ps1']) {
+      const result = await fetch('/funban-mcp/' + file)
+      const content = await result.text()
+      assert(result.ok && content.includes('mcp add funban --url https://funban.future-db.ru/mcp') &&
+        content.includes('--bearer-token-env-var FUNBAN_PERSONAL_MCP_TOKEN') &&
+        !/fbm_[a-f0-9-]{36}\./.test(content), 'Проверьте ' + file)
+    }
+  })
   await check('MCP: контекст и список инструментов', async () => {
     await reset()
     const { tools } = await rpc('tools/list')

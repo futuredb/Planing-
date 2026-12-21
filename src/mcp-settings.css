@@ -148,3 +148,20 @@
   .mcp-icon-tile { border: 1px solid ButtonText; }
   .mcp-clients input:checked + span { color: Highlight; border-color: Highlight; }
 }
+
+.mcp-help {
+  font-size: .8125rem;
+  line-height: 1.5;
+  color: var(--muted-strong);
+  overflow-wrap: anywhere;
+}
+.mcp-help p { margin: 4px 0; }
+.mcp-help a, .mcp-help button, .mcp-help summary {
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.mcp-help button { padding: 0; border: 0; background: none; }

@@ -14,11 +14,12 @@ const clients = [
   { id: 'gemini', name: 'Gemini CLI', logo: geminiLogo },
 ] as const
 
-export function McpSettings({ url, onClose }: { url: string; onClose: () => void }) {
+export function McpSettings({ url, onClose, onTokens }: { url: string; onTokens: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const glow = useRef<HTMLCanvasElement>(null)
   const [client, setClient] = useState<(typeof clients)[number]>(clients[0])
   const command = useRef<HTMLPreElement>(null)
+  const production = url === 'https://funban.future-db.ru/mcp'
   const shellUrl = `'${url.replaceAll("'", "'\\''")}'`
   const commands = {
     codex: `codex mcp add funban \\
@@ -54,23 +55,38 @@ export function McpSettings({ url, onClose }: { url: string; onClose: () => void
           </div>
           <h2 id="mcp-settings-title">Подключение MCP</h2>
         </header>
-        <fieldset className="mcp-clients" aria-label="Клиент MCP">
-          {clients.map(option => <label key={option.id}>
-            <input className="sr-only" type="radio" name="mcp-client" checked={option.id === client.id}
-              onChange={() => setClient(option)} />
-            <span>{option.name}</span>
-          </label>)}
-        </fieldset>
-        <section className="mcp-command" aria-label={client.name}>
-          <div className="mcp-command-header">
-            <h3>Команда</h3>
-            <CopyTextButton key={client.id} className="mcp-copy-button" label={`Копировать команду ${client.name}`} text={text} source={command} />
+        {url === 'https://funban-preview.future-db.ru/mcp' ? (
+          <p className="mcp-help">Подключение агентов доступно на <a href="https://funban.future-db.ru/">основной доске Funban</a>. Откройте там раздел MCP.</p>
+        ) : <>
+          <fieldset className="mcp-clients" aria-label="Клиент MCP">
+            {clients.map(option => <label key={option.id}>
+              <input className="sr-only" type="radio" name="mcp-client" checked={option.id === client.id}
+                onChange={() => setClient(option)} />
+              <span>{option.name}</span>
+            </label>)}
+          </fieldset>
+          <div className="mcp-help">
+            <button type="button" onClick={onTokens}>Токены MCP</button>
+            <p>Создайте личный токен. Для ручной настройки сохраните его в переменной <code>FUNBAN_MCP_TOKEN</code> и выполните команду ниже. Перезапустите клиент.</p>
+            {production && client.id === 'codex' && <details>
+              <summary>Установщик Codex</summary>
+              <p>Скачайте файл и запустите в терминале из папки загрузки. Введите токен по запросу. Установщик заменит подключение funban.</p>
+              <p><a download href="/funban-mcp/install-macos.sh">macOS</a> · <code>bash install-macos.sh</code><br />
+                <a download href="/funban-mcp/install-windows.ps1">Windows</a> · <code>.\install-windows.ps1</code></p>
+              <p>На Mac повторите после выхода из системы. На Windows токен сохраняется в пользовательском окружении.</p>
+            </details>}
           </div>
-          <div className="mcp-command-text">
-            <pre key={client.id} ref={command} tabIndex={-1}><code>{text}</code></pre>
-            {clients.map(({ id }) => <pre key={id} className="mcp-command-measure" aria-hidden="true"><code>{commands[id]}</code></pre>)}
-          </div>
-        </section>
+          <section className="mcp-command" aria-label={client.name}>
+            <div className="mcp-command-header">
+              <h3>Команда</h3>
+              <CopyTextButton key={client.id} className="mcp-copy-button" label={`Копировать команду ${client.name}`} text={text} source={command} />
+            </div>
+            <div className="mcp-command-text">
+              <pre key={client.id} ref={command} tabIndex={-1}><code>{text}</code></pre>
+              {clients.map(({ id }) => <pre key={id} className="mcp-command-measure" aria-hidden="true"><code>{commands[id]}</code></pre>)}
+            </div>
+          </section>
+        </>}
       </div>
     </Modal>
   )

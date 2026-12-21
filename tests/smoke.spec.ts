@@ -154,6 +154,16 @@ test('кнопка MCP показывает и копирует команды �
   await expect(page.getByRole('dialog', { name: 'Настройки', exact: true })).toBeVisible()
 })
 
+test('из подключения MCP можно перейти прямо к личным токенам', async ({ page }) => {
+  const more = await openMobileMore(page)
+  const navigation = page.locator(more ? '.mobile-more' : '#sidebar-navigation')
+  await navigation.getByRole('button', { name: 'MCP', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Подключение MCP' })
+  await dialog.getByRole('button', { name: 'Токены MCP', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Выпустить токен' })).toBeVisible()
+})
+
 test('личный MCP-токен выпускается, показывается один раз и отзывается из настроек', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await openSettings(page, 'Токены MCP')

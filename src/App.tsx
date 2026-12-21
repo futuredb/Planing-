@@ -110,7 +110,7 @@ export default function App() {
   const backlogControls = mobile && backlogHeader && <div className="section-toolbar backlog-toolbar" ref={setBacklogToolbar} />
   const { open: mobileMoreOpen, setOpen: setMobileMoreOpen, root: mobileMore } = useDisclosure()
   const mobileMoreTrigger = useRef<HTMLButtonElement>(null)
-  const [settingsPanel, setSettingsPanel] = useState<'board' | 'mcp' | null>(null)
+  const [settingsPanel, setSettingsPanel] = useState<'board' | 'mcp' | 'tokens' | null>(null)
   const backlogReview = useBacklogReview(state.updatedAt, view === 'backlog' || (mobile && settingsPanel === 'board'))
   const { protocol, origin } = window.location
   const mcpUrl = protocol === 'https:' || protocol === 'http:' ? `${origin}/mcp` : null
@@ -361,10 +361,10 @@ export default function App() {
         {hasMobileDockAction && <div className="mobile-dock-slot" ref={setMobileDockSlot} />}
       </div>}
 
-      {settingsPanel === 'board' && <BoardSettings memberId={state.currentMemberId} mobile={mobile}
+      {(settingsPanel === 'board' || settingsPanel === 'tokens') && <BoardSettings initialSection={settingsPanel === 'tokens' ? 'mcp-tokens' : null} memberId={state.currentMemberId} mobile={mobile}
         review={backlogReview}
         showMcpTokens={Boolean(mcpUrl)} onClose={() => setSettingsPanel(null)} />}
-      {settingsPanel === 'mcp' && mcpUrl && <McpSettings url={mcpUrl} onClose={() => setSettingsPanel(null)} />}
+      {settingsPanel === 'mcp' && mcpUrl && <McpSettings url={mcpUrl} onTokens={() => setSettingsPanel('tokens')} onClose={() => setSettingsPanel(null)} />}
     </div>
   )
 }

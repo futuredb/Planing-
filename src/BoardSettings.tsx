@@ -68,7 +68,8 @@ function BacklogReviewSettings({ review }: { review: BacklogReviewController }) 
   </section>
 }
 
-export function BoardSettings({ memberId, mobile, review, showMcpTokens, onClose }: {
+export function BoardSettings({ memberId, mobile, review, showMcpTokens, initialSection, onClose }: {
+  initialSection: SettingsSection | null
   memberId: string
   mobile: boolean
   review: BacklogReviewController
@@ -80,7 +81,7 @@ export function BoardSettings({ memberId, mobile, review, showMcpTokens, onClose
   const [theme, setTheme] = useThemePreference()
   const [font, setFont] = useFontPreference()
   const [favorites, toggle] = useFavoriteReactions(memberId)
-  const [section, setSection] = useState<SettingsSection | null>(null)
+  const [section, setSection] = useState<SettingsSection | null>(initialSection)
   const availableSections = showMcpTokens ? sections : sections.filter(entry => entry.id !== 'mcp-tokens')
   const activeSection = availableSections.find(entry => entry.id === section) ?? (mobile ? null : sections[0])
   const unresolved = favorites.filter(id => !catalog.byId.has(id)).map(id => savedSticker(catalog, id)).filter(sticker => sticker !== undefined)

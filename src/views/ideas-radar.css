@@ -1,0 +1,92 @@
+.ir-catalog {
+  --ir-green: light-dark(#187445,#7dd3a1);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.ir-catalog button { color:inherit; font:inherit; background:transparent; border:0; padding:0; cursor:pointer }
+.ir-catalog button:hover, .ir-catalog a:hover { color:var(--ir-green) }
+.ir-catalog a { color:inherit; text-decoration:none }
+.ir-catalog h2,.ir-catalog h3,.ir-catalog h4 { margin:0; font-weight:680; line-height:1.28 }
+.ir-catalog h2 { font-size:25px; letter-spacing:-.75px }
+.ir-catalog h3 { font-size:20px; overflow-wrap:anywhere }
+.ir-catalog h4 { margin-top:21px; font-size:15px }
+.ir-catalog small,.ir-catalog time,.ir-muted { color:var(--muted); font-size:12px; font-weight:420 }
+.ir-catalog small { display:block; margin-top:2px }
+.ir-flex,.ir-tabs,.ir-periods,.ir-pages,.ir-metrics,.ir-reply,.ir-story { display:flex; align-items:center; gap:10px }
+.ir-flex { position:relative }
+.ir-flex time,.ir-flex > button,.ir-story svg { margin-left:auto; flex:none }
+.ir-guide button { display:flex; align-items:center; padding:3px; color:var(--muted) }
+#ir-help { position:absolute; top:100%; left:0; z-index:3; width:min(420px,100%); background:var(--surface); border:1px solid var(--line); padding:20px; box-shadow:0 10px 40px #0002; border-radius:14px; max-height:68vh; overflow:auto; font-size:13px }
+#ir-help p { margin:10px 0 0 }
+.ir-reply { margin:17px 0 0; font-size:13px; color:var(--muted-strong) }
+.ir-reply button,.ir-catalog .ir-green { color:var(--ir-green); font-weight:620 }
+.ir-reply svg { transform:rotate(-12deg); vertical-align:middle }
+.ir-reply small { display:inline; margin-left:8px }
+.ir-tabs { border-bottom:1px solid var(--line); margin:16px 0; gap:20px }
+.ir-tabs button { padding:11px 0; color:var(--muted); font-weight:560; border-bottom:2px solid transparent; font-size:13px }
+.ir-tabs button[aria-pressed=true] { color:var(--ink); border-color:currentColor }
+.ir-tabs span { font-size:11px; margin-left:3px; padding:2px 5px; border-radius:6px; background:var(--surface-strong) }
+.ir-periods { gap:15px; flex-wrap:wrap; margin-bottom:16px; font-size:12px; color:var(--muted) }
+.ir-periods div { background:var(--surface-strong); padding:3px; border-radius:10px }
+.ir-periods button { padding:5px 10px; font-weight:530; border-radius:7px }
+.ir-periods button[aria-pressed=true] { background:var(--surface); color:var(--ink); box-shadow:0 1px 3px #0001 }
+.ir-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; align-items:start }
+.ir-show { grid-template-columns:minmax(0,1fr) clamp(320px,27vw,410px) }
+.ir-sheet,.ir-catalog aside,.ir-catalog .ir-topics button,.ir-empty { min-width:0; border:1px solid var(--line); background:var(--surface); border-radius:15px }
+.ir-scroll { overflow:auto; border-radius:inherit }
+.ir-catalog table { width:100%; min-width:706px; border-collapse:collapse; white-space:nowrap; font-size:13px; text-align:right }
+.ir-catalog .ir-top { min-width:570px }
+.ir-catalog th,.ir-catalog td { padding:0 10px; height:66px; border-bottom:1px solid var(--line); font-weight:500 }
+.ir-catalog th { font-size:12px; height:46px; color:var(--muted); text-align:inherit }
+.ir-catalog th:first-child,.ir-catalog td:first-child { text-align:left; padding-left:16px; width:43% }
+.ir-catalog th:last-child,.ir-catalog td:last-child { padding-right:16px }
+.ir-catalog .ir-top :is(td,th):nth-child(2) { text-align:left }
+.ir-catalog .ir-top i { display:inline-block; height:6px; background:#67b77e; border-radius:5px; margin-left:7px; min-width:3px }
+.ir-catalog td button { display:flex; align-items:center; text-align:left; gap:12px; font-size:14px; font-weight:610 }
+.ir-catalog td button span:last-child { max-width:clamp(136px,16vw,330px); overflow:hidden; text-overflow:ellipsis }
+.ir-catalog td small { overflow:hidden; text-overflow:ellipsis }
+.ir-catalog tr:last-child td { border-bottom:0 }
+.ir-catalog tbody tr { cursor:pointer }
+.ir-catalog tbody tr:hover { background:var(--hover-fill) }
+.ir-catalog .ir-selected { background:color-mix(in srgb,var(--ir-green) 7%,var(--surface)); box-shadow:inset 3px 0 var(--ir-green) }
+.ir-place,.ir-signal { font-size:12px; color:var(--muted); font-weight:460 }
+.ir-place { width:14px }
+.ir-down { color:light-dark(#a53333,#ff9898) }
+.ir-pages { padding:14px; border-top:1px solid var(--line); font-size:12px }
+.ir-pages span { margin-right:auto }
+.ir-pages button { display:grid; padding:6px }
+.ir-pages button:disabled { opacity:.4; cursor:default }
+.ir-catalog aside { padding:22px; position:sticky; top:12px; max-height:calc(100dvh - 30px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; overflow-wrap:anywhere }
+.ir-catalog aside p { margin:9px 0 14px; color:var(--muted-strong); line-height:1.6 }
+.ir-metrics { margin:12px 0 18px; font-size:16px; font-weight:620 }
+.ir-metrics svg { color:#e0a020 }
+.ir-links { border-top:1px solid var(--line); padding:20px 0 8px }
+.ir-story { padding:12px 0; font-size:13px; font-weight:560 }
+.ir-story + .ir-story { border-top:1px solid var(--line) }
+.ir-story img { object-fit:contain; border-radius:5px }
+.ir-repo { display:block; margin-top:18px; border:1px solid var(--line); padding:10px; border-radius:10px; text-align:center }
+.ir-topics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:12px }
+.ir-catalog .ir-topics button { text-align:left; padding:21px; font-weight:560 }
+.ir-catalog .ir-back { margin-bottom:14px }
+.ir-empty { padding:24px }
+@media (max-width:1050px) {
+  .ir-show { grid-template-columns:minmax(0,1fr) }
+  .ir-catalog aside { position:fixed; z-index:40; inset:0 0 0 auto; width:min(92vw,410px); height:100dvh; max-height:none; box-shadow:0 0 0 110vw #0003 }
+}
+@media (max-width:720px) {
+  .ir-catalog h2 { font-size:20px }
+  .ir-flex time { display:none }
+  .ir-tabs { gap:13px }
+  .ir-periods { gap:6px }
+  .ir-periods button { padding:5px 7px }
+  .ir-reply small { display:block; margin-left:0 }
+  .ir-catalog .ir-top { min-width:0 }
+  .ir-top :is(td,th):nth-child(n+4), .ir-catalog .ir-top i { display:none }
+  .ir-catalog .ir-top :is(td,th) { padding:0 5px; font-size:12px }
+  .ir-catalog td button { gap:3px; font-size:13px }
+  .ir-catalog td button span:last-child { max-width:30vw }
+  .ir-place { width:11px }
+  .ir-top small { font-size:11px }
+}

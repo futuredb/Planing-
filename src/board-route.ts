@@ -9,7 +9,8 @@ export const primaryViews = [
 ] as const satisfies ReadonlyArray<{ id: string; label: string; icon: IconName }>
 
 export const archiveView = { id: 'archive', label: 'Архив', icon: 'archive' } as const
-const views = [...primaryViews, archiveView] as const
+export const radarView = { id: 'radar', label: 'Ideas Radar', icon: 'radar' } as const
+const views = [...primaryViews, archiveView, radarView] as const
 
 export type ViewId = typeof views[number]['id']
 export type BoardView = typeof views[number]

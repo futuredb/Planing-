@@ -1,0 +1,231 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, CircleHelp, Dice5, Star, X } from 'lucide-react'
+import { fetchBoard } from '../portal-session'
+import './ideas-radar.css'
+
+type Period = 'hours' | 'd1' | 'd7' | 'd30'
+type Tab = 'top' | 'projects' | 'topics'
+type Link = { title: string; url: string }
+type Stats = { eligible: number; compared: number; rising: number; min_seconds: number; max_seconds: number }
+type Meta = {
+  as_of: string; title: string; total: number; default: Period
+  items: (Link & { text: string })[]; logos: Record<string, string>; periods: Record<Period, Stats>
+}
+type Topic = { id: string; name: string; count: number }
+type Item = {
+  id: string; repo: string; url: string; stars: number | null; forks: number | null
+  level: string; trend: string; at: string; text: string; benefit: string
+  detail?: string; original?: boolean; documentation?: string
+  windows: Record<Period, { start: string | null; change: number | null }>
+  publications: (Link & { source: string; format: string; kind: 'project' | 'topic' })[]
+}
+type Page = { as_of: string; total: number; items: Item[] }
+const tabNames: Record<Tab, string> = { top: 'Топ-10', projects: 'Проекты', topics: 'Темы' }
+const levels: Record<string, string> = {
+  strong: 'Сильный', popular: 'Популярный', middle: 'Средний', early: 'Ранний', weak: 'Слабый',
+  growing: 'Растёт', sustained: 'Растёт 2 нед.',
+}
+const safeLink = (value?: string) => {
+  try {
+    const u = new URL(value || '')
+    if (u.protocol === 'https:' && !u.username && !u.password) return u.href
+  } catch { /* Only provide a link when the source URL is usable. */ }
+}
+const external = { target: '_blank', rel: 'noopener noreferrer' }
+const fmt = (n: number | null) => n == null ? '—' : n.toLocaleString('ru-RU')
+function change(item: Item, k: Period) {
+  const n = item.windows[k].change
+  return <span className={n == null ? 'ir-muted' : n > 0 ? 'ir-green' : n < 0 ? 'ir-down' : ''}>
+    {n != null && n > 0 ? '+' : ''}{fmt(n)}
+  </span>
+}
+function duration(item: Item, k: Period) {
+  const start = item.windows[k].start
+  if (!start) return ''
+  const m = Math.round((Date.parse(item.at) - Date.parse(start)) / 60000)
+  return Number.isFinite(m) ? 'за ' + Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин' : ''
+}
+async function get<T extends { items: unknown[] }>(path: string, signal: AbortSignal): Promise<T> {
+  const response = await fetchBoard('/api/radar/' + path, { signal, cache: 'no-store' })
+  if (!response.ok) throw new Error('radar')
+  const data = await response.json()
+  if (!Array.isArray(data?.items)) throw new Error('radar')
+  return data
+}
+
+function Guide() {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) }
+    }
+    const outside = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false) }
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('pointerdown', outside, true)
+    return () => {
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('pointerdown', outside, true)
+    }
+  }, [open])
+  return <div ref={root} className="ir-guide" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+    <button type="button" aria-label="Как читать сигналы" aria-expanded={open} aria-controls="ir-help"
+      onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onClick={() => setOpen(true)}>
+      <CircleHelp size={18} />
+    </button>
+    <div id="ir-help" hidden={!open} role="tooltip">
+      <strong>Как читать сигналы</strong>
+      <p><b>Популярный</b> набрал хотя бы 100 звёзд и опередил по ним минимум 90% каталога.</p>
+      <p><b>Сильный</b> также входит в верхние 10% по форкам. Их хотя бы 10, код обновляли в последние 90 дней.</p>
+      <p><b>Ранний</b> набрал меньше 5 звёзд и 2 форков. С 90-го дня такой проект считается слабым. Остальные с достаточными данными — средние.</p>
+      <p><b>Растёт</b> прибавил 50 звёзд за неделю либо хотя бы 5 и 1% от базы. Две недели роста проверяем отдельно.</p>
+      <p>Топ учитывает прирост звёзд, при равенстве — процент. Прочерк означает нехватку данных. Форк — отдельная копия проекта на GitHub.</p>
+    </div>
+  </div>
+}
+
+function Project({ item, meta, period, close }: { item: Item; meta: Meta; period: Period; close: () => void }) {
+  return <aside aria-label="Карточка проекта">
+    <div className="ir-flex"><h3>{item.repo.split('/').pop()}</h3>
+      <button type="button" aria-label="Закрыть карточку" onClick={close}><X size={18} /></button></div>
+    <div className="ir-metrics"><Star size={16} fill="currentColor" /> {fmt(item.stars)} {change(item, period)}</div>
+    <p>{item.text}</p>
+    {item.detail && <p>{item.original && <><b>Из описания автора</b><br /></>}{item.detail}</p>}
+    {safeLink(item.documentation) && <a className="ir-green" href={safeLink(item.documentation)} {...external}>Как работает проект ↗</a>}
+    {item.benefit && <><h4>Польза для УД</h4><p>{item.benefit}</p></>}
+    <h4 className="ir-links">Публикации по теме</h4>
+    {!item.publications.length && <small>Пока нет публикаций</small>}
+    {item.publications.slice(0, 3).map(post => {
+      const logo = meta.logos[post.source.split(' · ')[0]]
+      return safeLink(post.url) && <a key={post.url} className="ir-story" href={safeLink(post.url)} {...external}>
+        {/^data:image\/(png|x-icon|webp);base64,/.test(logo) && <img alt="" src={logo} width={22} height={22} />}
+        <span>{post.title}<small>{post.format} · {post.source}{post.kind === 'project' && ' · Ссылка на проект'}</small></span>
+        <ArrowUpRight size={14} /></a>
+    })}
+    <a className="ir-repo" href={safeLink(item.url)} {...external}>Открыть на GitHub ↗</a>
+  </aside>
+}
+
+function Results({ meta, path, period, tab, page, sort, toggleSort, move, names }:
+  { meta: Meta; path: string; period: Period; tab: Tab; page: number; sort: string
+    toggleSort: (key: string) => void; move: (page: number) => void; names: Record<Period, string> }) {
+  const [data, setData] = useState<Page>()
+  const [failed, setFailed] = useState(false)
+  const [index, select] = useState(() => window.matchMedia('(max-width: 1050px)').matches ? -1 : 0)
+  const trigger = useRef<HTMLButtonElement | null>(null)
+  const close = () => { select(-1); trigger.current?.focus({ preventScroll: true }) }
+  useEffect(() => {
+    const request = new AbortController()
+    get<Page>(path, request.signal).then(result => {
+      if (result.as_of !== meta.as_of) throw new Error('changed')
+      setData(result)
+    }).catch(() => { if (!request.signal.aborted) setFailed(true) })
+    return () => request.abort()
+  }, [path, meta.as_of])
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape' && index >= 0) close() }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [index])
+  if (failed) return <p role="alert">Данные изменились или недоступны. Обновите раздел.</p>
+  if (!data) return <p role="status">Загружаем проекты…</p>
+  const top = tab === 'top'
+  const selected = data.items[index]
+  const pages = Math.ceil(data.total / 8)
+  const stats = meta.periods[period]
+  const column = (key: string, label: string) => {
+    const active = sort.replace(/^-/, '') === key
+    const asc = sort.startsWith('-')
+    return <th scope="col" aria-sort={active ? (asc ? 'ascending' : 'descending') : 'none'}>
+      {top ? label : <button type="button" onClick={() => toggleSort(key)}>{label}{active && key !== 'rank' && (asc ? ' ↑' : ' ↓')}</button>}
+    </th>
+  }
+  if (!data.items.length) return <p className="ir-empty">{!top ? 'В этой теме пока нет проектов.' : stats.compared
+    ? 'За этот период прироста звёзд нет.' : 'Для этого периода пока нет сопоставимых замеров.'}</p>
+  return <div className={'ir-layout' + (selected ? ' ir-show' : '')}>
+    <div className="ir-sheet"><div className="ir-scroll"><table className={top ? 'ir-top' : ''}>
+      <thead><tr>{column('rank', 'Проект')}{top && <th>Прирост ★</th>}{column('stars', 'Звёзды')}{column('forks', 'Форки')}
+        {!top && <>{column(period, names[period])}{column('d7', '7 дней')}{column('d30', '30 дней')}</>}
+        <th>Сигнал</th></tr></thead>
+      <tbody>{data.items.map((item, i) => {
+        const [owner, name] = item.repo.split('/')
+        const signal = ['growing','sustained'].includes(item.trend) ? item.trend : item.level
+        const max = data.items[0].windows[period].change || 1
+        return <tr key={item.id} className={selected?.id === item.id ? 'ir-selected' : ''}
+          onClick={event => { trigger.current = event.currentTarget.querySelector('button'); select(i) }}>
+          <td><button type="button" title={item.repo}>{top && <span className="ir-place">{i + 1}</span>}
+            <span>{name}<small>{owner}</small></span></button></td>
+          {top && <td>{change(item, period)}<i style={{ width: 65 * (item.windows[period].change || 0) / max }} />
+            <small>{period === 'hours' || period === 'd1' ? duration(item, period) : names[period]}</small></td>}
+          <td>{fmt(item.stars)}</td><td>{fmt(item.forks)}</td>
+          {!top && <><td>{change(item, period)}</td><td>{change(item, 'd7')}</td><td>{change(item, 'd30')}</td></>}
+          <td><span className="ir-signal">{levels[signal] || '—'}</span></td></tr>
+      })}</tbody>
+    </table></div>
+    {!top && <div className="ir-pages"><span>{fmt(data.total)} всего</span>
+      <button type="button" disabled={page <= 1} aria-label="Назад" onClick={() => move(page - 1)}><ChevronLeft size={16} /></button>
+      {page} из {pages}
+      <button type="button" disabled={page >= pages} aria-label="Дальше" onClick={() => move(page + 1)}><ChevronRight size={16} /></button>
+    </div>}</div>
+    {selected && <Project key={selected.id} item={selected} meta={meta} period={period} close={close} />}
+  </div>
+}
+
+function Catalog({ meta, topics }: { meta: Meta; topics: Topic[] }) {
+  const [tab, setTab] = useState<Tab>('top')
+  const [period, setPeriod] = useState(meta.default)
+  const [sort, setSort] = useState('rank')
+  const [topic, filter] = useState<Topic>()
+  const [page, move] = useState(1)
+  const [quote, pick] = useState(() => Math.floor(Math.random() * meta.items.length))
+  const entry = meta.items[quote]
+  const h = meta.periods.hours
+  const names = {d1:'За день', d7:'7 дней', d30:'30 дней', hours:'За ' + Math.floor(h.min_seconds / 3600) + '–' + Math.ceil(h.max_seconds / 3600) + ' ч'}
+  const day = meta.periods.d1.compared || !h.compared ? 'd1' : 'hours'
+  const stats = meta.periods[period]
+  const path = tab === 'top' ? 'top?period=' + period : 'projects?page=' + page + '&sort=' + sort + (topic ? '&topic=' + encodeURIComponent(topic.id) : '')
+  const go = (next: Tab, scope?: Topic) => { setTab(next); move(1); setSort('rank'); filter(scope) }
+  const toggleSort = (key: string) => { setSort(key === sort && key !== 'rank' ? '-' + key : key); move(1) }
+  return <div className="ir-catalog">
+    <div className="ir-flex"><h2>{meta.title}</h2><Guide /><time>{meta.as_of.split('-').reverse().join('.')}</time></div>
+    {entry && safeLink(entry.url) && <div className="ir-reply">
+      {meta.items.length > 1 && <button type="button" aria-label="Другой комментарий"
+        onClick={() => pick((quote + 1) % meta.items.length)}><Dice5 size={19} /></button>}
+      <a href={safeLink(entry.url)} {...external}>«{entry.text}» <small>{entry.title} ↗</small></a>
+    </div>}
+    <div className="ir-tabs">{(Object.keys(tabNames) as Tab[]).map(key =>
+      <button type="button" key={key} aria-pressed={key === tab} onClick={() => go(key)}>
+        {tabNames[key]} {key !== 'top' && <span>{key === 'projects' ? meta.total : topics.length}</span>}</button>)}</div>
+    {tab === 'top' && <div className="ir-periods"><div>{(Object.keys(names) as Period[]).map(k =>
+      (k !== 'hours' || h.compared > 0) && <button type="button" key={k} aria-pressed={k === period} onClick={() => setPeriod(k)}>{names[k]}</button>)}</div>
+      <span>Сравнили {stats.compared} из {stats.eligible} инструментов · Выросли {stats.rising}</span></div>}
+    {topic && <button className="ir-back" type="button" onClick={() => go('topics')}>← Темы / {topic.name}</button>}
+    {tab === 'topics' ? <div className="ir-topics">{topics.map(t =>
+      <button type="button" key={t.id} onClick={() => go('projects', t)}>{t.name}<small>Проектов · {t.count}</small></button>)}</div> :
+      <Results key={path} path={path} tab={tab} sort={sort} page={page} move={move} meta={meta}
+        period={tab === 'top' ? period : day} toggleSort={toggleSort} names={names} />}
+  </div>
+}
+
+export function IdeasRadar() {
+  const [data, setData] = useState<{ meta: Meta; topics: Topic[] }>()
+  const [error, setError] = useState(false)
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    const request = new AbortController()
+    Promise.all([get<Meta>('info', request.signal), get<{ items: Topic[]; as_of: string }>('topics', request.signal)])
+      .then(([meta, topics]) => {
+        if (meta.as_of !== topics.as_of || (meta.as_of && (!meta.periods?.hours || !meta.default))) throw new Error('invalid')
+        setData({ meta, topics: topics.items })
+      })
+      .catch(() => { if (!request.signal.aborted) setError(true) })
+    return () => request.abort()
+  }, [attempt])
+  if (error) return <div role="alert">Ideas Radar временно недоступен. <button type="button" onClick={() => {
+    setError(false); retry(attempt + 1)
+  }}>Попробовать снова</button></div>
+  if (!data) return <p role="status">Загружаем радар…</p>
+  if (!data.meta.as_of) return <p>Пока нет сохранённых наблюдений.</p>
+  return <Catalog {...data} />
+}

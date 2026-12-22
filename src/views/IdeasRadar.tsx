@@ -3,7 +3,9 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, CircleHelp, Dice5, Star, X } f
 import { fetchBoard } from '../portal-session'
 import './ideas-radar.css'
 
-type Period = 'hours' | 'd1' | 'd7' | 'd30'
+type Period = 'd1' | 'd7' | 'd30'
+const names: Record<Period, string> = {d1:'Сутки', d7:'7 дней', d30:'30 дней'}
+const release = import.meta.env.DEV ? 'DEV · тестовые данные' : import.meta.env.VITE_RADAR_STAGE
 type Tab = 'top' | 'projects' | 'topics'
 type Link = { title: string; url: string }
 type Stats = { eligible: number; compared: number; rising: number; min_seconds: number; max_seconds: number }
@@ -13,7 +15,7 @@ type Meta = {
 }
 type Topic = { id: string; name: string; count: number }
 type Item = {
-  id: string; repo: string; url: string; stars: number | null; forks: number | null
+  id: string; place: number | null; repo: string; url: string; stars: number | null; forks: number | null
   level: string; trend: string; at: string; text: string; benefit: string
   detail?: string; original?: boolean; documentation?: string
   windows: Record<Period, { start: string | null; change: number | null }>
@@ -38,12 +40,6 @@ function change(item: Item, k: Period) {
   return <span className={n == null ? 'ir-muted' : n > 0 ? 'ir-green' : n < 0 ? 'ir-down' : ''}>
     {n != null && n > 0 ? '+' : ''}{fmt(n)}
   </span>
-}
-function duration(item: Item, k: Period) {
-  const start = item.windows[k].start
-  if (!start) return ''
-  const m = Math.round((Date.parse(item.at) - Date.parse(start)) / 60000)
-  return Number.isFinite(m) ? 'за ' + Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин' : ''
 }
 async function get<T extends { items: unknown[] }>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetchBoard('/api/radar/' + path, { signal, cache: 'no-store' })
@@ -80,7 +76,7 @@ function Guide() {
       <p><b>Сильный</b> также входит в верхние 10% по форкам. Их хотя бы 10, код обновляли в последние 90 дней.</p>
       <p><b>Ранний</b> набрал меньше 5 звёзд и 2 форков. С 90-го дня такой проект считается слабым. Остальные с достаточными данными — средние.</p>
       <p><b>Растёт</b> прибавил 50 звёзд за неделю либо хотя бы 5 и 1% от базы. Две недели роста проверяем отдельно.</p>
-      <p>Топ учитывает прирост звёзд, при равенстве — процент. Прочерк означает нехватку данных. Форк — отдельная копия проекта на GitHub.</p>
+      <p>Топ учитывает прирост звёзд, при равенстве — процент. Сортировка меняет порядок строк, место в топе сохраняется. Сигналы идут от устойчивого роста к слабым. Прочерк означает нехватку данных. Форк — отдельная копия проекта на GitHub.</p>
     </div>
   </div>
 }
@@ -89,7 +85,7 @@ function Project({ item, meta, period, close }: { item: Item; meta: Meta; period
   return <aside aria-label="Карточка проекта">
     <div className="ir-flex"><h3>{item.repo.split('/').pop()}</h3>
       <button type="button" aria-label="Закрыть карточку" onClick={close}><X size={18} /></button></div>
-    <div className="ir-metrics"><Star size={16} fill="currentColor" /> {fmt(item.stars)} {change(item, period)}</div>
+    <div className="ir-metrics"><Star size={16} fill="currentColor" /> {fmt(item.stars)} {change(item, period)} <small>{names[period]}</small></div>
     <p>{item.text}</p>
     {item.detail && <p>{item.original && <><b>Из описания автора</b><br /></>}{item.detail}</p>}
     {safeLink(item.documentation) && <a className="ir-green" href={safeLink(item.documentation)} {...external}>Как работает проект ↗</a>}
@@ -107,9 +103,9 @@ function Project({ item, meta, period, close }: { item: Item; meta: Meta; period
   </aside>
 }
 
-function Results({ meta, path, period, tab, page, sort, toggleSort, move, names }:
+function Results({ meta, path, period, tab, page, sort, toggleSort, move, seeAll }:
   { meta: Meta; path: string; period: Period; tab: Tab; page: number; sort: string
-    toggleSort: (key: string) => void; move: (page: number) => void; names: Record<Period, string> }) {
+    toggleSort: (key: string) => void; move: (page: number) => void; seeAll: () => void }) {
   const [data, setData] = useState<Page>()
   const [failed, setFailed] = useState(false)
   const [index, select] = useState(() => window.matchMedia('(max-width: 1050px)').matches ? -1 : 0)
@@ -134,32 +130,36 @@ function Results({ meta, path, period, tab, page, sort, toggleSort, move, names 
   const selected = data.items[index]
   const pages = Math.ceil(data.total / 8)
   const stats = meta.periods[period]
+  const max = Math.max(1, ...data.items.map(item => item.windows[period].change ?? 0))
   const column = (key: string, label: string) => {
-    const active = sort.replace(/^-/, '') === key
+    const active = sort.replace(/^-/, '') === key || (top && sort === 'rank' && key === period)
     const asc = sort.startsWith('-')
     return <th scope="col" aria-sort={active ? (asc ? 'ascending' : 'descending') : 'none'}>
-      {top ? label : <button type="button" onClick={() => toggleSort(key)}>{label}{active && key !== 'rank' && (asc ? ' ↑' : ' ↓')}</button>}
+      <button type="button" onClick={() => toggleSort(key)}>{label}<span aria-hidden="true">{active ? (asc ? ' ↑' : ' ↓') : ' ↕'}</span></button>
     </th>
   }
-  if (!data.items.length) return <p className="ir-empty">{!top ? 'В этой теме пока нет проектов.' : stats.compared
-    ? 'За этот период прироста звёзд нет.' : 'Для этого периода пока нет сопоставимых замеров.'}</p>
+  if (!data.items.length) return <div className="ir-empty" role="status">
+    {!top ? 'В этой теме пока нет проектов.' : stats.compared
+      ? 'Среди сравнимых проектов за этот период прироста звёзд нет.'
+      : 'Для рейтинга нужны два сопоставимых замера за выбранный период. Пока их нет.'}
+    {top && <button className="ir-green" type="button" onClick={seeAll}>Смотреть все проекты →</button>}
+  </div>
   return <div className={'ir-layout' + (selected ? ' ir-show' : '')}>
     <div className="ir-sheet"><div className="ir-scroll"><table className={top ? 'ir-top' : ''}>
-      <thead><tr>{column('rank', 'Проект')}{top && <th>Прирост ★</th>}{column('stars', 'Звёзды')}{column('forks', 'Форки')}
-        {!top && <>{column(period, names[period])}{column('d7', '7 дней')}{column('d30', '30 дней')}</>}
-        <th>Сигнал</th></tr></thead>
+      <thead><tr>{column('repo', 'Проект')}{top && column(period, 'Прирост ★')}{column('stars', 'Звёзды')}{column('forks', 'Форки')}
+        {!top && <>{column('d1', names.d1)}{column('d7', '7 дней')}{column('d30', '30 дней')}</>}
+        {column('signal', 'Сигнал')}</tr></thead>
       <tbody>{data.items.map((item, i) => {
         const [owner, name] = item.repo.split('/')
         const signal = ['growing','sustained'].includes(item.trend) ? item.trend : item.level
-        const max = data.items[0].windows[period].change || 1
         return <tr key={item.id} className={selected?.id === item.id ? 'ir-selected' : ''}
           onClick={event => { trigger.current = event.currentTarget.querySelector('button'); select(i) }}>
-          <td><button type="button" title={item.repo}>{top && <span className="ir-place">{i + 1}</span>}
+          <td><button type="button" title={item.repo}>{top && <span className="ir-place">{item.place}</span>}
             <span>{name}<small>{owner}</small></span></button></td>
           {top && <td>{change(item, period)}<i style={{ width: 65 * (item.windows[period].change || 0) / max }} />
-            <small>{period === 'hours' || period === 'd1' ? duration(item, period) : names[period]}</small></td>}
+            <small>{names[period]}</small></td>}
           <td>{fmt(item.stars)}</td><td>{fmt(item.forks)}</td>
-          {!top && <><td>{change(item, period)}</td><td>{change(item, 'd7')}</td><td>{change(item, 'd30')}</td></>}
+          {!top && <><td>{change(item, 'd1')}</td><td>{change(item, 'd7')}</td><td>{change(item, 'd30')}</td></>}
           <td><span className="ir-signal">{levels[signal] || '—'}</span></td></tr>
       })}</tbody>
     </table></div>
@@ -174,21 +174,36 @@ function Results({ meta, path, period, tab, page, sort, toggleSort, move, names 
 
 function Catalog({ meta, topics }: { meta: Meta; topics: Topic[] }) {
   const [tab, setTab] = useState<Tab>('top')
-  const [period, setPeriod] = useState(meta.default)
+  const [period, setPeriod] = useState<Period>('d1')
   const [sort, setSort] = useState('rank')
   const [topic, filter] = useState<Topic>()
   const [page, move] = useState(1)
   const [quote, pick] = useState(() => Math.floor(Math.random() * meta.items.length))
   const entry = meta.items[quote]
-  const h = meta.periods.hours
-  const names = {d1:'За день', d7:'7 дней', d30:'30 дней', hours:'За ' + Math.floor(h.min_seconds / 3600) + '–' + Math.ceil(h.max_seconds / 3600) + ' ч'}
-  const day = meta.periods.d1.compared || !h.compared ? 'd1' : 'hours'
+  const [topicSort, orderTopics] = useState('-name')
+  const ordered = [...topics].sort((a, b) => {
+    const diff = topicSort.endsWith('count') ? a.count - b.count : a.name.localeCompare(b.name, 'ru')
+    return (topicSort.startsWith('-') ? diff : -diff) || a.name.localeCompare(b.name, 'ru')
+  })
   const stats = meta.periods[period]
-  const path = tab === 'top' ? 'top?period=' + period : 'projects?page=' + page + '&sort=' + sort + (topic ? '&topic=' + encodeURIComponent(topic.id) : '')
+  const path = tab === 'top' ? 'top?period=' + period + (sort === 'rank' ? '' : '&sort=' + sort)
+    : 'projects?page=' + page + '&sort=' + sort + (topic ? '&topic=' + encodeURIComponent(topic.id) : '')
   const go = (next: Tab, scope?: Topic) => { setTab(next); move(1); setSort('rank'); filter(scope) }
-  const toggleSort = (key: string) => { setSort(key === sort && key !== 'rank' ? '-' + key : key); move(1) }
+  const toggleSort = (key: string) => {
+    const active = sort === 'rank' && tab === 'top' ? period : sort
+    setSort(active === key || (key === 'repo' && !active.endsWith('repo')) ? '-' + key : key)
+    move(1)
+  }
+  const topicButton = (key: string, label: string) => {
+    const active = topicSort.endsWith(key)
+    return <button type="button" aria-pressed={active} onClick={() => orderTopics(
+      topicSort === key || (key === 'name' && !active) ? '-' + key : key
+    )}>{label}{active ? (topicSort.startsWith('-') ? ' ↑' : ' ↓') : ' ↕'}</button>
+  }
+  const metric = sort.replace(/^-/, '')
+  const cardPeriod = metric === 'd7' || metric === 'd30' ? metric : 'd1'
   return <div className="ir-catalog">
-    <div className="ir-flex"><h2>{meta.title}</h2><Guide /><time>{meta.as_of.split('-').reverse().join('.')}</time></div>
+    <div className="ir-flex"><h2>{meta.title}</h2><Guide />{release && <small className="ir-version">{release}</small>}<time>{meta.as_of.split('-').reverse().join('.')}</time></div>
     {entry && safeLink(entry.url) && <div className="ir-reply">
       {meta.items.length > 1 && <button type="button" aria-label="Другой комментарий"
         onClick={() => pick((quote + 1) % meta.items.length)}><Dice5 size={19} /></button>}
@@ -198,13 +213,16 @@ function Catalog({ meta, topics }: { meta: Meta; topics: Topic[] }) {
       <button type="button" key={key} aria-pressed={key === tab} onClick={() => go(key)}>
         {tabNames[key]} {key !== 'top' && <span>{key === 'projects' ? meta.total : topics.length}</span>}</button>)}</div>
     {tab === 'top' && <div className="ir-periods"><div>{(Object.keys(names) as Period[]).map(k =>
-      (k !== 'hours' || h.compared > 0) && <button type="button" key={k} aria-pressed={k === period} onClick={() => setPeriod(k)}>{names[k]}</button>)}</div>
-      <span>Сравнили {stats.compared} из {stats.eligible} инструментов · Выросли {stats.rising}</span></div>}
+      <button type="button" key={k} aria-pressed={k === period} onClick={() => { setPeriod(k); setSort('rank') }}>{names[k]}</button>)}</div>
+      <span>{stats.compared ? <>Сравнили {stats.compared} из {stats.eligible} инструментов · Выросли {stats.rising}</>
+        : <>Ждём замеров · {stats.eligible} инструментов в наблюдении</>}</span></div>}
     {topic && <button className="ir-back" type="button" onClick={() => go('topics')}>← Темы / {topic.name}</button>}
-    {tab === 'topics' ? <div className="ir-topics">{topics.map(t =>
-      <button type="button" key={t.id} onClick={() => go('projects', t)}>{t.name}<small>Проектов · {t.count}</small></button>)}</div> :
+    {tab === 'topics' ? <>
+      <div className="ir-periods"><div>{topicButton('name', 'По названию')}{topicButton('count', 'По числу проектов')}</div></div>
+      <div className="ir-topics">{ordered.map(t =>
+      <button type="button" key={t.id} onClick={() => go('projects', t)}>{t.name}<small>Проектов · {t.count}</small></button>)}</div></> :
       <Results key={path} path={path} tab={tab} sort={sort} page={page} move={move} meta={meta}
-        period={tab === 'top' ? period : day} toggleSort={toggleSort} names={names} />}
+        period={tab === 'top' ? period : cardPeriod} toggleSort={toggleSort} seeAll={() => go('projects')} />}
   </div>
 }
 
@@ -216,7 +234,7 @@ export function IdeasRadar() {
     const request = new AbortController()
     Promise.all([get<Meta>('info', request.signal), get<{ items: Topic[]; as_of: string }>('topics', request.signal)])
       .then(([meta, topics]) => {
-        if (meta.as_of !== topics.as_of || (meta.as_of && (!meta.periods?.hours || !meta.default))) throw new Error('invalid')
+        if (meta.as_of !== topics.as_of || (meta.as_of && !(Object.keys(names) as Period[]).every(key => meta.periods?.[key]))) throw new Error('invalid')
         setData({ meta, topics: topics.items })
       })
       .catch(() => { if (!request.signal.aborted) setError(true) })

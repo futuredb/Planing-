@@ -71,6 +71,12 @@
 .ir-catalog .ir-topics button { text-align:left; padding:21px; font-weight:560 }
 .ir-catalog .ir-back { margin-bottom:14px }
 .ir-empty { padding:24px }
+.ir-empty button { display:block; margin-top:12px }
+.ir-catalog th button { min-height:36px }
+.ir-catalog th[aria-sort=none] span { opacity:.6 }
+.ir-catalog th:not([aria-sort=none]) { color:var(--ir-green) }
+.ir-catalog .ir-version { padding:3px 7px; background:var(--surface-strong); border-radius:6px; white-space:nowrap }
+.ir-metrics small { margin:0 }
 @media (max-width:1050px) {
   .ir-show { grid-template-columns:minmax(0,1fr) }
   .ir-catalog aside { position:fixed; z-index:40; inset:0 0 0 auto; width:min(92vw,410px); height:100dvh; max-height:none; box-shadow:0 0 0 110vw #0003 }
@@ -82,8 +88,8 @@
   .ir-periods { gap:6px }
   .ir-periods button { padding:5px 7px }
   .ir-reply small { display:block; margin-left:0 }
-  .ir-catalog .ir-top { min-width:0 }
-  .ir-top :is(td,th):nth-child(n+4), .ir-catalog .ir-top i { display:none }
+  .ir-catalog .ir-top i { display:none }
+  .ir-catalog > .ir-flex { flex-wrap:wrap }
   .ir-catalog .ir-top :is(td,th) { padding:0 5px; font-size:12px }
   .ir-catalog td button { gap:3px; font-size:13px }
   .ir-catalog td button span:last-child { max-width:30vw }

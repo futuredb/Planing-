@@ -13,7 +13,7 @@ type Meta = {
   as_of: string; title: string; total: number; default: Period
   items: (Link & { text: string })[]; logos: Record<string, string>; periods: Record<Period, Stats>
 }
-type Topic = { id: string; name: string; count: number }
+type Topic = { id: string; name: string; count: number; periods: Record<Period, Stats> }
 type Item = {
   id: string; place: number | null; repo: string; url: string; stars: number | null; forks: number | null
   level: string; trend: string; at: string; text: string; benefit: string
@@ -25,7 +25,7 @@ type Page = { as_of: string; total: number; items: Item[] }
 const tabNames: Record<Tab, string> = { top: 'Топ-10', projects: 'Проекты', topics: 'Темы' }
 const levels: Record<string, string> = {
   strong: 'Сильный', popular: 'Популярный', middle: 'Средний', early: 'Ранний', weak: 'Слабый',
-  growing: 'Растёт', sustained: 'Растёт 2 нед.',
+  growing: 'Рост за 7 д.', sustained: 'Рост 2 нед.',
 }
 const safeLink = (value?: string) => {
   try {
@@ -71,12 +71,13 @@ function Guide() {
       <CircleHelp size={18} />
     </button>
     <div id="ir-help" hidden={!open} role="tooltip">
-      <strong>Как читать сигналы</strong>
-      <p><b>Популярный</b> набрал хотя бы 100 звёзд и опередил по ним минимум 90% каталога.</p>
-      <p><b>Сильный</b> также входит в верхние 10% по форкам. Их хотя бы 10, код обновляли в последние 90 дней.</p>
-      <p><b>Ранний</b> набрал меньше 5 звёзд и 2 форков. С 90-го дня такой проект считается слабым. Остальные с достаточными данными — средние.</p>
-      <p><b>Растёт</b> прибавил 50 звёзд за неделю либо хотя бы 5 и 1% от базы. Две недели роста проверяем отдельно.</p>
-      <p>Топ учитывает прирост звёзд, при равенстве — процент. Сортировка меняет порядок строк, место в топе сохраняется. Сигналы идут от устойчивого роста к слабым. Прочерк означает нехватку данных. Форк — отдельная копия проекта на GitHub.</p>
+      <strong>Как читать Топ-10</strong>
+      <p><b>Место</b> зависит от прибавки звёзд за выбранный период. В топ попадают до десяти инструментов с положительным приростом. При равенстве выше относительный рост от известной ненулевой базы.</p>
+      <p>Выберите тему, чтобы собрать её собственный топ. Сортировка по столбцу меняет порядок строк, сохраняя места. Прочерк означает, что данных для сравнения не хватает.</p>
+      <strong>Что означает сигнал</strong>
+      <p><b>Рост за 7 д.</b> означает прибавку от 50 звёзд за неделю либо от 5 звёзд и не менее 1%. Если проект достиг порога две недели подряд, показываем «Рост 2 нед.».</p>
+      <p>В остальных случаях показан <b>масштаб</b>. Популярный проект набрал от 100 звёзд и опережает по ним не менее 90% каталога. У сильного ещё и от 10 форков, место в верхних 10% по ним и обновление кода за 90 дней.</p>
+      <p>Если у проекта меньше 5 звёзд и меньше 2 форков, до 90-го дня он считается ранним, затем — слабым. Остальные с достаточными данными — средние. Эти оценки сами по себе не доказывают рост.</p>
     </div>
   </div>
 }
@@ -103,8 +104,8 @@ function Project({ item, meta, period, close }: { item: Item; meta: Meta; period
   </aside>
 }
 
-function Results({ meta, path, period, tab, page, sort, toggleSort, move, seeAll }:
-  { meta: Meta; path: string; period: Period; tab: Tab; page: number; sort: string
+function Results({ meta, stats, path, period, tab, page, sort, toggleSort, move, seeAll }:
+  { meta: Meta; stats: Stats; path: string; period: Period; tab: Tab; page: number; sort: string
     toggleSort: (key: string) => void; move: (page: number) => void; seeAll: () => void }) {
   const [data, setData] = useState<Page>()
   const [failed, setFailed] = useState(false)
@@ -129,7 +130,6 @@ function Results({ meta, path, period, tab, page, sort, toggleSort, move, seeAll
   const top = tab === 'top'
   const selected = data.items[index]
   const pages = Math.ceil(data.total / 8)
-  const stats = meta.periods[period]
   const max = Math.max(1, ...data.items.map(item => item.windows[period].change ?? 0))
   const column = (key: string, label: string) => {
     const active = sort.replace(/^-/, '') === key || (top && sort === 'rank' && key === period)
@@ -139,10 +139,10 @@ function Results({ meta, path, period, tab, page, sort, toggleSort, move, seeAll
     </th>
   }
   if (!data.items.length) return <div className="ir-empty" role="status">
-    {!top ? 'В этой теме пока нет проектов.' : stats.compared
+    {!top || !stats.eligible ? 'В этой теме пока нет подходящих проектов.' : stats.compared
       ? 'Среди сравнимых проектов за этот период прироста звёзд нет.'
       : 'Для рейтинга нужны два сопоставимых замера за выбранный период. Пока их нет.'}
-    {top && <button className="ir-green" type="button" onClick={seeAll}>Смотреть все проекты →</button>}
+    {top && stats.eligible > 0 && <button className="ir-green" type="button" onClick={seeAll}>Открыть проекты →</button>}
   </div>
   return <div className={'ir-layout' + (selected ? ' ir-show' : '')}>
     <div className="ir-sheet"><div className="ir-scroll"><table className={top ? 'ir-top' : ''}>
@@ -185,9 +185,10 @@ function Catalog({ meta, topics }: { meta: Meta; topics: Topic[] }) {
     const diff = topicSort.endsWith('count') ? a.count - b.count : a.name.localeCompare(b.name, 'ru')
     return (topicSort.startsWith('-') ? diff : -diff) || a.name.localeCompare(b.name, 'ru')
   })
-  const stats = meta.periods[period]
-  const path = tab === 'top' ? 'top?period=' + period + (sort === 'rank' ? '' : '&sort=' + sort)
-    : 'projects?page=' + page + '&sort=' + sort + (topic ? '&topic=' + encodeURIComponent(topic.id) : '')
+  const stats = (topic?.periods ?? meta.periods)[period]
+  const query = tab === 'top' ? 'top?period=' + period + (sort === 'rank' ? '' : '&sort=' + sort)
+    : 'projects?page=' + page + '&sort=' + sort
+  const path = query + (topic ? '&topic=' + encodeURIComponent(topic.id) : '')
   const go = (next: Tab, scope?: Topic) => { setTab(next); move(1); setSort('rank'); filter(scope) }
   const toggleSort = (key: string) => {
     const active = sort === 'rank' && tab === 'top' ? period : sort
@@ -210,19 +211,22 @@ function Catalog({ meta, topics }: { meta: Meta; topics: Topic[] }) {
       <a href={safeLink(entry.url)} {...external}>«{entry.text}» <small>{entry.title} ↗</small></a>
     </div>}
     <div className="ir-tabs">{(Object.keys(tabNames) as Tab[]).map(key =>
-      <button type="button" key={key} aria-pressed={key === tab} onClick={() => go(key)}>
-        {tabNames[key]} {key !== 'top' && <span>{key === 'projects' ? meta.total : topics.length}</span>}</button>)}</div>
+      <button type="button" key={key} aria-pressed={key === tab} onClick={() => go(key, key === 'topics' ? undefined : topic)}>
+        {key === 'top' && topic ? 'Топ-10 темы' : tabNames[key]} {key !== 'top' && <span>{key === 'projects' ? (topic?.count ?? meta.total) : topics.length}</span>}</button>)}</div>
+    {topic && <div className="ir-scope">
+      <button type="button" onClick={() => go('topics')}>← Темы / {topic.name}</button>
+      <button type="button" onClick={() => go(tab)} aria-label="Снять фильтр по теме">Сбросить <X size={13} /></button>
+    </div>}
     {tab === 'top' && <div className="ir-periods"><div>{(Object.keys(names) as Period[]).map(k =>
       <button type="button" key={k} aria-pressed={k === period} onClick={() => { setPeriod(k); setSort('rank') }}>{names[k]}</button>)}</div>
-      <span>{stats.compared ? <>Сравнили {stats.compared} из {stats.eligible} инструментов · Выросли {stats.rising}</>
+      <span>{!stats.eligible ? 'Нет подходящих проектов' : stats.compared ? <>Сравнили {stats.compared} из {stats.eligible} инструментов · Выросли {stats.rising}</>
         : <>Ждём замеров · {stats.eligible} инструментов в наблюдении</>}</span></div>}
-    {topic && <button className="ir-back" type="button" onClick={() => go('topics')}>← Темы / {topic.name}</button>}
     {tab === 'topics' ? <>
       <div className="ir-periods"><div>{topicButton('name', 'По названию')}{topicButton('count', 'По числу проектов')}</div></div>
       <div className="ir-topics">{ordered.map(t =>
       <button type="button" key={t.id} onClick={() => go('projects', t)}>{t.name}<small>Проектов · {t.count}</small></button>)}</div></> :
-      <Results key={path} path={path} tab={tab} sort={sort} page={page} move={move} meta={meta}
-        period={tab === 'top' ? period : cardPeriod} toggleSort={toggleSort} seeAll={() => go('projects')} />}
+      <Results key={path} path={path} tab={tab} sort={sort} page={page} move={move} meta={meta} stats={stats}
+        period={tab === 'top' ? period : cardPeriod} toggleSort={toggleSort} seeAll={() => go('projects', topic)} />}
   </div>
 }
 

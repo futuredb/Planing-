@@ -60,7 +60,7 @@
 .ir-pages button:disabled { opacity:.4; cursor:default }
 .ir-catalog aside { padding:22px; position:sticky; top:12px; max-height:calc(100dvh - 30px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; overflow-wrap:anywhere }
 .ir-catalog aside p { margin:9px 0 14px; color:var(--muted-strong); line-height:1.6 }
-.ir-metrics { margin:12px 0 18px; font-size:16px; font-weight:620 }
+.ir-metrics { margin:12px 0 18px; font-size:16px; font-weight:620; flex-wrap:wrap; white-space:nowrap; row-gap:4px }
 .ir-metrics svg { color:#e0a020 }
 .ir-links { border-top:1px solid var(--line); padding:20px 0 8px }
 .ir-story { padding:12px 0; font-size:13px; font-weight:560 }
@@ -78,7 +78,7 @@
 .ir-catalog th[aria-sort=none] span { opacity:.6 }
 .ir-catalog th:not([aria-sort=none]) { color:var(--ir-green) }
 .ir-catalog .ir-version { padding:3px 7px; background:var(--surface-strong); border-radius:6px; white-space:nowrap }
-.ir-metrics small { margin:0 }
+.ir-metrics small { margin:0; flex-basis:100%; white-space:normal }
 @media (max-width:1050px) {
   .ir-show { grid-template-columns:minmax(0,1fr) }
   .ir-catalog aside { position:fixed; z-index:40; inset:0 0 0 auto; width:min(92vw,410px); height:100dvh; max-height:none; box-shadow:0 0 0 110vw #0003 }

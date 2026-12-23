@@ -102,7 +102,6 @@ function Project({ item, meta, period, close }: { item: Item; meta: Meta; period
     {item.measured !== meta.as_of && <small>Последний замер {item.measured.split('-').reverse().join('.')}</small>}
     {item.motion && <div className="ir-history">
       <b>{movements[item.motion]}</b>{item.steady && item.motion === 'rising' && ' · две недели роста'}
-      <small>Последние 7 дней {signed(item.windows.d7.change)} ★{item.previous != null && <> · предыдущие {signed(item.previous)} ★</>}</small>
     </div>}
     <p>{item.text}</p>
     {item.detail && <p>{item.original && <><b>Из описания автора</b><br /></>}{item.detail}</p>}

@@ -22,8 +22,8 @@
 #ir-help p { margin:10px 0 0 }
 .ir-reply { margin:17px 0 0; font-size:13px; color:var(--muted-strong) }
 .ir-reply button,.ir-catalog .ir-green { color:var(--ir-green); font-weight:620 }
+.ir-reply button { flex-shrink:0 }
 .ir-reply svg { transform:rotate(-12deg); vertical-align:middle }
-.ir-reply small { display:inline; margin-left:8px }
 .ir-tabs { border-bottom:1px solid var(--line); margin:16px 0; gap:20px }
 .ir-tabs button { padding:11px 0; color:var(--muted); font-weight:560; border-bottom:2px solid transparent; font-size:13px }
 .ir-tabs button[aria-pressed=true] { color:var(--ink); border-color:currentColor }
@@ -89,12 +89,36 @@
   .ir-tabs { gap:13px }
   .ir-periods { gap:6px }
   .ir-periods button { padding:5px 7px }
-  .ir-reply small { display:block; margin-left:0 }
   .ir-catalog .ir-top i { display:none }
   .ir-catalog > .ir-flex { flex-wrap:wrap }
   .ir-catalog .ir-top :is(td,th) { padding:0 5px; font-size:12px }
   .ir-catalog td button { gap:3px; font-size:13px }
   .ir-catalog td button span:last-child { max-width:30vw }
-  .ir-place { width:11px }
+  .ir-place { flex:0 0 17px; font-variant-numeric:tabular-nums }
   .ir-top small { font-size:11px }
+}
+
+.ir-modes { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:13px; font-size:13px; color:var(--muted) }
+.ir-modes button { font-weight:550; border-radius:8px; padding:7px 11px }
+.ir-modes button:hover { background:var(--surface-strong); color:var(--ink) }
+.ir-modes button:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
+.ir-modes button[aria-pressed=true] { background:var(--ink); color:var(--surface) }
+.ir-legend { font-size:12px; color:var(--muted); margin-left:8px }
+.ir-legend { margin:0; padding:12px 16px; border-bottom:1px solid var(--line) }
+.ir-catalog .ir-size { color:var(--muted-strong); font-size:12px }
+.ir-signal[data-motion] { font-weight:560 }
+.ir-signal:is([data-motion=rising],[data-motion=steady],[data-motion=growing]) { color:var(--ir-green) }
+.ir-signal[data-motion=rising] { color:light-dark(#b44812,#ffac73) }
+.ir-signal[data-motion=down] { color:light-dark(#bc3944,#ff9494) }
+.ir-signal:not([data-motion=unknown])::before { content:""; display:inline-block; background:currentColor; width:6px; height:6px; margin:0 6px 2px 0; border-radius:50% }
+.ir-history { padding:12px; margin:14px 0; border-radius:10px; background:var(--surface-subtle); font-size:13px }
+.ir-catalog em { margin-left:7px; font:inherit; font-size:11px; color:var(--ir-green) }
+.ir-catalog td:first-child { width:auto }
+.ir-catalog th:first-child { width:auto }
+.ir-catalog td button span:last-child { max-width:clamp(120px,12vw,270px) }
+.ir-catalog :is(td,th) { padding-inline:8px }
+
+@media(max-width:640px) {
+  .ir-modes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:stretch; gap:3px }
+  .ir-modes button { padding:7px 3px; font-size:12px; line-height:1.35; white-space:normal; text-wrap:balance; overflow-wrap:anywhere }
 }

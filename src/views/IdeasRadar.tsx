@@ -1,5 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronLeft, ChevronRight, CircleHelp, Dice5, Star, X } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp,
+  Check, Dices, GitFork, Star, Search, X, type LucideIcon, ChartNoAxesCombined,
+  PanelsTopLeft, LayoutTemplate, MousePointer2, CodeXml, Globe, ScanLine, Blocks, SwatchBook, Bot, WandSparkles,
+  ListChecks, Accessibility, MessagesSquare, TextCursorInput, PenTool, Palette, LayoutDashboard, Presentation, Image, Clapperboard,
+} from 'lucide-react'
 import { fetchBoard } from '../portal-session'
 import './ideas-radar.css'
 
@@ -10,9 +15,8 @@ type Tab = 'top' | 'projects' | 'topics'
 type Link = { title: string; url: string }
 type Stats = { bridge?: number; eligible: number; compared: number; rising: number; min_seconds: number; max_seconds: number }
 const modes = {
-  absolute: 'Абсолютный прирост звёзд',
-  rising: 'Ускорение прироста',
-  steady: 'Стабильность за 2 недели',
+  absolute: 'Лидеры роста',
+  rising: 'Набирают темп',
 }
 type Mode = keyof typeof modes
 type Reply = Link & { text: string; textRu?: string }
@@ -32,11 +36,8 @@ type Item = {
   publications: (Link & { source: string; format: string; kind: 'project' | 'topic' })[]
 }
 type Page = { measured?: number; compared?:number; eligible?:number; rising?:number; as_of: string; total: number; items: Item[] }
-const tabNames: Record<Tab, string> = { top: 'Топ-10', projects: 'Проекты', topics: 'Темы' }
+const tabNames: Record<Tab, string> = { top: 'Топ-10', projects: 'Все проекты', topics: 'Темы' }
 const sizes: Record<string,string> = {small:'Небольшой', medium:'Средний', popular:'Популярный', large:'Крупный'}
-const movements: Record<string,string> = {
-  rising:'Взлетает', steady:'Устойчивый рост', growing:'Растёт', slight:'Слабый рост', down:'Снижение', flat:'Без изменений',
-}
 const signed = (n:number | null) => (n != null && n > 0 ? '+' : '') + fmt(n)
 const safeLink = (value?: string) => {
   try {
@@ -45,7 +46,7 @@ const safeLink = (value?: string) => {
   } catch { /* Only provide a link when the source URL is usable. */ }
 }
 const external = { target: '_blank', rel: 'noopener noreferrer' }
-const fmt = (n: number | null) => n == null ? '—' : n.toLocaleString('ru-RU')
+const fmt = (n: number | null) => n == null ? '—' : n.toLocaleString('ru-RU',{useGrouping:'always'})
 function change(item: Item, k: Period) {
   const n = item.windows[k].change
   return <span className={n == null ? 'ir-muted' : n > 0 ? 'ir-green' : n < 0 ? 'ir-down' : ''}>
@@ -60,49 +61,168 @@ async function get<T extends { items: unknown[] }>(path: string, signal: AbortSi
   return data
 }
 
-function Guide({limits}: {limits:Meta['limits']}) {
+
+function projectCount(n:number) {
+  const word = n%10===1 && n%100!==11 ? 'проект'
+    : n%10>=2 && n%10<=4 && !(n%100>=12 && n%100<=14) ? 'проекта' : 'проектов'
+  return fmt(n)+' '+word
+}
+
+const icons: Record<string,LucideIcon> = {ui:PanelsTopLeft,wireframe:LayoutTemplate,prototype:MousePointer2,'to-code':CodeXml,'to-design':Globe,screenshot:ScanLine,system:Blocks,tokens:SwatchBook,agents:Bot,skills:WandSparkles,audit:ListChecks,accessibility:Accessibility,research:MessagesSquare,writing:TextCursorInput,icons:PenTool,branding:Palette,layout:LayoutDashboard,slides:Presentation,image:Image,motion:Clapperboard}
+function RatingMark({mode}:{mode:Mode}){
+ return <svg aria-hidden="true" className="ir-rating-mark" viewBox="0 0 24 24" width="21" height="21" fill="none" strokeLinecap="round" strokeLinejoin="round">
+ {mode==='absolute'?<>
+   <path d="M2 11.2 6.4 7M2.8 17.6 8 12.4M7.9 19.3 10 17.2" stroke="#1c9460" strokeWidth="2.1"/>
+   <path d="m14.4 2.3 2.7 4.8 5.4.8-3.8 4 .8 5.3-5-2.4-4.9 2.5.8-5.5-3.9-3.9 5.4-.8z" fill="#ffcf53" stroke="#c07809" strokeWidth="1.55"/>
+ </>:<>
+   <path d="M14.6 2 4.4 13.4l6.3.1L9.5 22 20 9.8h-6.7z" fill="#ffc16a" stroke="#cc621f" strokeWidth="1.7"/>
+   <path d="M18 3.8h3.2M19.6 2.2v3.2M3 18h3M4.5 16.5v3" stroke="#b65429" strokeWidth="1.5"/>
+ </>}
+ </svg>
+}
+function GrowthBadge({project}:{project:Item}){
+ const [shown,show]=useState(false),anchor=useRef<HTMLButtonElement>(null),tip=useRef<HTMLDivElement>(null)
+ const label='Растёт вторую неделю подряд', id=useId()
+ useLayoutEffect(()=>{
+  if(!shown || !anchor.current || !tip.current)return
+  function dismiss(){show(false)}
+  function outside(e:PointerEvent){if(e.target instanceof Node && !anchor.current?.contains(e.target))dismiss()}
+  function close(e:KeyboardEvent){
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismiss()}
+  }
+  const a=anchor.current.getBoundingClientRect(), el=tip.current
+  const center=a.left+a.width/2
+  const x=Math.max(8,Math.min(innerWidth-el.offsetWidth-8,center-el.offsetWidth/2))
+  const above=a.top>el.offsetHeight+12
+  const right=a.right+9, middle=a.top+a.height/2
+  const cell=anchor.current.closest('td')?.getBoundingClientRect() ?? a
+  const beside=right+el.offsetWidth<=Math.min(cell.right,innerWidth-8)
+    &&middle>el.offsetHeight/2+8&&middle+el.offsetHeight/2<=innerHeight-8
+  el.style.left=(beside?right:x)+'px'
+  el.style.top=(beside?middle-el.offsetHeight/2:above?a.top-el.offsetHeight-7:a.bottom+7)+'px'
+  el.style.setProperty('--point',(center-x)+'px')
+  el.dataset.side=beside?'right':above?'above':'below'
+  window.addEventListener('keydown',close,true)
+  window.addEventListener('pointerdown',outside,true)
+  window.addEventListener('scroll',dismiss,true)
+  window.addEventListener('resize',dismiss)
+  return ()=>{
+    window.removeEventListener('keydown',close,true)
+    window.removeEventListener('pointerdown',outside,true)
+    window.removeEventListener('scroll',dismiss,true)
+    window.removeEventListener('resize',dismiss)
+  }
+ },[shown])
+ return <><button type="button" ref={anchor} aria-label={label} className="ir-growth-badge"
+   aria-describedby={shown?id:undefined}
+   onPointerEnter={e=>{if(e.pointerType==='mouse')show(true)}}
+   onPointerLeave={e=>{if(e.pointerType==='mouse')show(false)}}
+   onFocus={e=>{if(e.target.matches(':focus-visible'))show(true)}}
+   onBlur={()=>show(false)}
+   onClick={e=>{e.stopPropagation();show(true)}}>
+    <svg viewBox="0 0 22 22" width="20" height="20" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="1" y="1" width="20" height="20" rx="6" fill="#dcf6e5"/>
+      <path d="M5.5 16.5V15M10.8 16.5V13M16 16.5V11" stroke="#4cba7f" strokeWidth="2.3"/>
+      <path d="m5 11.6 4-4 2.8 2.5L17 5m-4 0h4v4" stroke="#097347" strokeWidth="1.75"/>
+    </svg>
+ </button>{shown&&createPortal(<div className="ir-growth-tip" id={id} ref={tip} role="tooltip">
+   <strong>{label}</strong>
+   <span>По неделям <b>{signed(project.previous)}</b> → <b>{signed(project.windows.d7.change)}</b> ★</span>
+ </div>,document.body)}</>
+}
+
+function SortMark({direction}:{direction:'ascending'|'descending'|'none'}){
+ return direction==='none'?null:
+   <svg aria-hidden="true" className={'ir-order '+direction} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+     <path d="M4 5h5M4 8.5h3M4 12h1M12 4.4v9.2M9.3 11l2.7 2.8 2.7-2.8"/>
+   </svg>
+}
+function Place({rank}:{rank:number}){
+ return <span className="ir-place" data-place={rank}>{rank<=3&&<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
+  <path d="M12 1.2 15 3l3.6.4 1.4 3.4 2.3 2.7-.8 3.5.1 3.5-3.1 1.9-2.2 2.9-3.6-.3-3.4 1-2.6-2.6-3.2-1.5-.3-3.6-1.5-3.2 2-3.1 1-3.4 3.5-1z" strokeLinejoin="round"/>
+ </svg>}{rank}</span>
+}
+const pageSize = 12
+const labels: Record<Mode, string> = {
+  absolute: 'Выше проекты, которые прибавили больше звёзд за выбранный срок. При равенстве сравниваем рост в процентах.',
+  rising: 'Ускорение показывает, на сколько больше звёзд проект прибавил за неделю. Если на прошлой неделе звёзд стало меньше, за основу берём ноль.',
+}
+function Popover({ label, title, icon, children }: {
+  label: string; title: string; icon?: ReactNode; children: ReactNode | ((close: () => void) => ReactNode)
+}) {
   const [open, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  const anchor = useRef<HTMLButtonElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const id = useId()
+  const close = () => { setOpen(false); anchor.current?.focus({preventScroll:true}) }
+  useLayoutEffect(() => {
     if (!open) return
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) }
+    function dismiss(e: Event) {
+      if (e.target instanceof Node && !box.current?.contains(e.target) && !anchor.current?.contains(e.target)) setOpen(false)
     }
-    const outside = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false) }
+    function key(e: KeyboardEvent) {
+      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close() }
+    }
+    function place() {
+      const el = box.current, rect = anchor.current?.getBoundingClientRect()
+      if (!el || !rect) return
+      const x = rect.left - (icon ? 0 : el.offsetWidth/2)
+      const y = rect.bottom + 8 + el.offsetHeight > innerHeight && rect.top > el.offsetHeight + 10
+        ? rect.top - el.offsetHeight - 8 : rect.bottom + 8
+      el.style.left = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, x)) + 'px'
+      el.style.top = Math.max(8, Math.min(y, innerHeight - el.offsetHeight - 8)) + 'px'
+    }
+    place()
+    window.addEventListener('pointerdown', dismiss, true)
+    window.addEventListener('focusin', dismiss, true)
     window.addEventListener('keydown', key, true)
-    window.addEventListener('pointerdown', outside, true)
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
     return () => {
+      window.removeEventListener('pointerdown', dismiss, true)
+      window.removeEventListener('focusin', dismiss, true)
       window.removeEventListener('keydown', key, true)
-      window.removeEventListener('pointerdown', outside, true)
+      window.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
     }
-  }, [open])
-  return <div ref={root} className="ir-guide" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
-    <button type="button" aria-label="Как читать сигналы" aria-expanded={open} aria-controls="ir-help"
-      onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onClick={() => setOpen(true)}>
-      <CircleHelp size={18} />
-    </button>
-    <div id="ir-help" hidden={!open} role="tooltip">
-      <strong>Как читать Топ-10</strong>
-      <p><b>Абсолютный прирост звёзд</b> — сколько звёзд прибавил инструмент за выбранный срок. Участвуют только проекты по теме с положительной прибавкой. При равенстве выше относительный рост. Сортировка сохраняет места.</p>
-      <p><b>Масштаб</b> зависит от числа звёзд и форков, то есть копий проекта. {limits?.median != null ?
-        <>Пороги по {limits.n} профильным инструментам общие для всех тем. Небольшой — ниже медианы ({fmt(limits.median)} ★), средний — от медианы, популярный — от {fmt(limits.popular!)} ★ (75-й перцентиль). Крупный — от {fmt(limits.large!)} ★ и {fmt(limits.forks!)} форков (90-й перцентиль по обоим).</> :
-        <>Нужно от 30 инструментов с обоими счётчиками.</>} Новый — создан менее 30 дней назад.</p>
-      <p><b>Динамика</b> показывает рост за неделю. Заметный рост — от 50 ★ или от 5 ★ при росте хотя бы на 1%. При старте с нуля достаточно 5 ★. Меньшая прибавка — слабый рост.</p>
-      <p><b>Ускорение прироста</b> — разница между недельными прибавками. Для попадания в топ заметный прирост должен как минимум удвоиться и стать больше на 5 ★. После нулевой или отрицательной недели нужно от 10 ★. Выше те, кто сильнее ускорился. Потери прошлой недели считаем нулём при расчёте ускорения.</p>
-      <p><b>Стабильность за 2 недели</b> — заметный рост две недели подряд. Сравниваем по меньшей из двух прибавок. Если подходят оба режима, показываем «Взлетает». Для двух недель нужны три замера. Прочерк означает, что данных мало.</p>
-    </div>
+  }, [open, icon])
+  return <div className={icon ? 'ir-picker' : 'ir-guide'}>
+    <button type="button" ref={anchor} aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined}
+      onClick={()=>setOpen(!open)}>{icon ? <>{icon}{title}<ChevronDown size={15}/></> : <CircleHelp size={15}/>}</button>
+    {open && <div className="ir-popup" ref={box} id={id} role="dialog" aria-label={title}>
+      {!icon && <div className="ir-flex"><strong>{title}</strong><button type="button" onClick={close} aria-label="Закрыть подсказку"><X size={15}/></button></div>}
+      {typeof children === 'function' ? children(close) : children}
+    </div>}
   </div>
 }
 
-function Project({ item, meta, period, close }: { item: Item; meta: Meta; period: Period; close: () => void }) {
+function SizeGuide({limits}: {limits:Meta['limits']}) {
+  return <Popover label="Как определяется масштаб" title="Масштаб проекта">
+    {limits?.median != null && limits.popular != null && limits.large != null && limits.forks != null ? <>
+      Размер проекта по накопленным звёздам и форкам. На место в Топ-10 он не влияет.
+      <dl><dt>Небольшой</dt><dd>до {fmt(limits.median - 1)} ★</dd>
+        <dt>Средний</dt><dd>{fmt(limits.median)}–{fmt(limits.popular - 1)} ★</dd>
+        <dt>Популярный</dt><dd>от {fmt(limits.popular)} ★</dd>
+        <dt>Крупный</dt><dd>от {fmt(limits.large)} ★ и {fmt(limits.forks)} форков</dd></dl>
+    </> : 'Для оценки нужно 30 профильных проектов с обоими счётчиками.'}
+  </Popover>
+}
+
+function score(item: Item, period: Period, rising: boolean) {
+  const gain=item.windows[period].change
+  if (!rising || gain == null) return gain
+  return item.previous == null ? null : gain - Math.max(0, item.previous)
+}
+
+
+function Project({ item, meta, period, rising, close }: { item: Item; meta: Meta; period: Period; rising:boolean; close: () => void }) {
   return <aside aria-label="Карточка проекта">
     <div className="ir-flex"><h3>{item.repo.split('/').pop()}</h3>
       <button type="button" aria-label="Закрыть карточку" onClick={close}><X size={18} /></button></div>
-    <div className="ir-metrics"><Star size={16} fill="currentColor" /> {fmt(item.stars)} {change(item, period)} <small>{period === 'd1' && item.bridge ? 'За переходные сутки · около 32 часов' : names[period]}</small></div>
+    <div className="ir-metrics"><Star size={16} fill="currentColor"/><strong>{fmt(item.stars)}</strong>
+      {rising ? <span className="ir-green">{signed(score(item,period,true))}</span> : change(item,period)}
+    </div>
     {item.measured !== meta.as_of && <small>Последний замер {item.measured.split('-').reverse().join('.')}</small>}
-    {item.motion && <div className="ir-history">
-      <b>{movements[item.motion]}</b>{item.steady && item.motion === 'rising' && ' · две недели роста'}
-    </div>}
     <p>{item.text}</p>
     {item.detail && <p>{item.original && <><b>Из описания автора</b><br /></>}{item.detail}</p>}
     {safeLink(item.documentation) && <a className="ir-green" href={safeLink(item.documentation)} {...external}>Как работает проект ↗</a>}
@@ -125,9 +245,9 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
     toggleSort: (key: string) => void; move: (page: number) => void; seeAll: () => void }) {
   const [data, setData] = useState<Page>()
   const [failed, setFailed] = useState(false)
-  const [index, select] = useState(() => window.matchMedia('(max-width: 1050px)').matches ? -1 : 0)
+  const [index, select] = useState(() => tab !== 'top' || window.matchMedia('(max-width: 1150px)').matches ? -1 : 0)
   useEffect(() => {
-    const mobile = window.matchMedia('(max-width: 1050px)')
+    const mobile = window.matchMedia('(max-width: 1150px)')
     const collapse = () => { if (mobile.matches) select(-1) }
     mobile.addEventListener('change', collapse)
     return () => mobile.removeEventListener('change', collapse)
@@ -153,127 +273,186 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
   // Weekly rankings come ordered by the API. Reverse only those ten, retaining place.
   const items = top && sort === '-rank' ? [...data.items].reverse() : data.items
   const selected = items[index]
-  const pages = Math.ceil(data.total / 8)
-  const special = top && mode !== 'absolute'
-  const score = (item: Item) => {
-    const gain = item.windows[period].change
-    if (!special || gain == null) return gain
-    if (item.previous == null) return null
-    return mode === 'rising' ? gain - Math.max(0, item.previous) : Math.min(gain, item.previous)
-  }
-  const max = Math.max(1, ...data.items.map(item => score(item) ?? 0))
+  const pages = Math.ceil(data.total / pageSize)
+  const special = top && mode === 'rising'
+  const maximum = Math.max(1, ...data.items.map(item => score(item,period,special) ?? 0))
   const column = (key: string, label: string) => {
-    const active = sort.replace(/^-/, '') === key || (top && mode === 'absolute' && sort === 'rank' && key === period)
-    const asc = sort.startsWith('-')
-    return <th scope="col" aria-sort={active ? (asc ? 'ascending' : 'descending') : 'none'}>
-      <button type="button" onClick={() => toggleSort(key)}>{label}<span aria-hidden="true">{active ? (asc ? ' ↑' : ' ↓') : ' ↕'}</span></button>
+    const active = sort.replace(/^-/, '') === key
+    const direction = active ? (sort.startsWith('-') ? 'ascending' : 'descending') : 'none'
+    return <th scope="col" aria-sort={direction} data-column={key}>
+      <div className="ir-heading">
+        <button type="button" className="ir-sort" onClick={() => toggleSort(key)}>
+          {key === 'stars' && <Star size={14} className="ir-star" fill="currentColor" aria-hidden/>}
+          {key === 'forks' && <GitFork size={14} aria-hidden/>}
+          {label}<SortMark direction={direction}/>
+        </button>
+        {key === 'scale' && <SizeGuide limits={meta.limits}/>}
+      </div>
     </th>
   }
   if (!data.items.length) return <div className="ir-empty" role="status">
-    {!top || !stats.eligible ? 'В этой теме пока нет подходящих проектов.' : special ? (data.compared
-      ? 'За две недели ни один проект не прошёл условия этого режима.'
-      : 'Для сравнения двух недель нужны три замера с интервалом 7 дней. Пока их нет.') : stats.compared
-      ? 'Среди сравнимых проектов за этот период прироста звёзд нет.'
-      : 'Для рейтинга нужны два сопоставимых замера за выбранный период. Пока их нет.'}
+    <ChartNoAxesCombined size={25}/>
+    <h3>{!top ? 'Проектов не найдено' : !stats.eligible ? 'В этой теме пока нет проектов'
+      : special ? data.compared ? 'Пока нет ускорения' : 'Ждём замеры за две недели'
+      : stats.compared ? 'Пока нет проектов с ростом' : 'Пока мало замеров'}</h3>
+    <p>{!top ? 'Попробуйте другое название или имя автора.' : special && !data.compared ?
+      'Для сравнения нужны три замера с интервалом в неделю.' : !special && !stats.compared ?
+      'Для рейтинга нужны два сопоставимых замера за выбранный срок.' : 'За этот период ни один проект не прошёл отбор.'}</p>
     {top && stats.eligible > 0 && <button className="ir-green" type="button" onClick={seeAll}>Открыть проекты →</button>}
   </div>
   return <div className={'ir-layout' + (selected ? ' ir-show' : '')}>
-    <div className="ir-sheet">{special && <div className="ir-legend">
-      {mode === 'rising' ? 'Выше те, кто сильнее ускорился относительно прошлой недели' : 'Выше те, кто набрал больше звёзд даже в менее удачную неделю'} · Сравнили {data.compared} из {data.eligible} · Подошли {data.rising}
-    </div>}<div className="ir-scroll"><table className={top ? 'ir-top' : ''}>
-      <thead><tr>{column('repo', 'Проект')}{top && column(special ? 'rank' : period, mode === 'rising' ? 'Ускорение ★' : mode === 'steady' ? 'Мин. за неделю ★' : 'Прирост ★')}{column('stars', 'Звёзды')}{column('forks', 'Форки')}
-        {!top && <>{column('d1', names.d1)}{column('d7', '7 дней')}{column('d30', '30 дней')}</>}
-        {column('scale', 'Масштаб')}{column('motion', 'Динамика · 7 д.')}</tr></thead>
-      <tbody>{items.map((item, i) => {
-        const [owner, name] = item.repo.split('/')
-        const fresh = item.age != null && item.age >= 0 && item.age < 30
-        return <tr key={item.id} className={selected?.id === item.id ? 'ir-selected' : ''}
-          onClick={event => { trigger.current = event.currentTarget.querySelector('button'); select(i) }}>
-          <td><button type="button" title={item.repo}>{top && <span className="ir-place">{item.place}</span>}
-            <span>{name}<small>{owner}{fresh && <em>Новый</em>}</small></span></button></td>
-          {top && <td>{special ? <span className="ir-green">{signed(score(item))}</span> : change(item, period)}<i aria-hidden="true" style={{ width: 65 * Math.max(0, score(item) ?? 0) / max }} />
-            <small>{special ? <span title="Прирост звёзд по неделям">{signed(item.previous)} → {signed(item.windows.d7.change)}</span> :
-              period === 'd1' && item.bridge ? '≈32 ч' : names[period]}</small></td>}
-          <td>{fmt(item.stars)}</td><td>{fmt(item.forks)}</td>
-          {!top && <><td>{change(item, 'd1')}</td><td>{change(item, 'd7')}</td><td>{change(item, 'd30')}</td></>}
-          <td className="ir-size">{sizes[item.scale || ''] || '—'}</td>
-          <td><span className="ir-signal" data-motion={item.motion || 'unknown'}
-            title={item.motion ? 'За 7 дней ' + signed(item.windows.d7.change) + ' ★' : 'Нет пары за 7 дней'}>
-            {movements[item.motion || ''] || '—'}</span></td></tr>
-      })}</tbody>
-    </table></div>
-    {!top && <div className="ir-pages"><span>{data.measured == null ? fmt(data.total) + ' всего' : 'Измерено ' + fmt(data.measured) + ' из ' + fmt(data.total)}</span>
-      <button type="button" disabled={page <= 1} aria-label="Назад" onClick={() => move(page - 1)}><ChevronLeft size={16} /></button>
-      {page} из {pages}
-      <button type="button" disabled={page >= pages} aria-label="Дальше" onClick={() => move(page + 1)}><ChevronRight size={16} /></button>
+    <div className="ir-sheet"><div className="ir-scroll">
+      <table className={top ? 'ir-top' : 'ir-projects'}>
+        <thead><tr>{column('repo', 'Проект')}{top && column('rank', special ? 'Ускорение' : 'Прирост')}
+          {column('stars','Звёзды')}{column('forks','Форки')}
+          {!top && <>{column('d1',names.d1)}{column('d7',names.d7)}{column('d30',names.d30)}</>}
+          {column('scale','Масштаб')}</tr></thead>
+        <tbody>{items.map((item,i) => {
+          const [owner,name] = item.repo.split('/')
+          const gain = score(item,period,special)
+          return <tr key={item.id} data-id={item.id} className={selected?.id === item.id ? 'ir-selected' : ''}
+            onClick={event=>{trigger.current=event.currentTarget.querySelector('.ir-project'); select(i===index ? -1 : i)}}>
+            <td><div className="ir-identity">
+              <button type="button" className="ir-project" title={item.repo} aria-expanded={selected?.id===item.id}>
+                {top && item.place!=null && <Place rank={item.place}/>}
+                <span className="ir-name">{name}<small>{owner}</small></span>
+              </button>
+              {item.steady && item.previous!=null && item.windows.d7.change!=null && <GrowthBadge project={item}/>}
+            </div></td>
+            {top && <td><div className="ir-gain">
+              <span className="ir-green">{signed(gain)}</span>
+              {gain!=null && gain>0 && <i aria-hidden style={{ width: Math.max(3,68*gain/maximum) }}/>}
+            </div></td>}
+            <td>{fmt(item.stars)}</td><td>{fmt(item.forks)}</td>
+            {!top && <><td>{change(item,'d1')}</td><td>{change(item,'d7')}</td><td>{change(item,'d30')}</td></>}
+            <td className="ir-size">{sizes[item.scale ?? ''] ?? '—'}</td>
+          </tr>
+        })}</tbody>
+      </table>
+    </div>
+    {!top && <div className="ir-pages">
+      <span>{fmt((page-1)*pageSize+1)}–{fmt((page-1)*pageSize+items.length)} из {fmt(data.total)}</span>
+      {pages>1 && <>
+        <button type="button" disabled={page===1} aria-label="Первая страница" onClick={()=>move(1)}><ChevronsLeft size={16}/></button>
+        <button type="button" disabled={page===1} aria-label="Назад" onClick={()=>move(page-1)}><ChevronLeft size={16}/></button>
+        <label><input aria-label="Номер страницы" inputMode="numeric" defaultValue={page}
+          onFocus={e=>e.target.select()} onBlur={e=>{
+            const value=Number(e.target.value)
+            if(Number.isInteger(value) && value>=1 && value<=pages) move(value)
+            else e.target.value=String(page)
+          }} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/> из {pages}</label>
+        <button type="button" disabled={page===pages} aria-label="Дальше" onClick={()=>move(page+1)}><ChevronRight size={16}/></button>
+        <button type="button" disabled={page===pages} aria-label="Последняя страница" onClick={()=>move(pages)}><ChevronsRight size={16}/></button>
+      </>}
     </div>}</div>
-    {selected && <Project key={selected.id} item={selected} meta={meta} period={period} close={close} />}
+    {selected && <>
+      <button className="ir-scrim" type="button" aria-label="К списку" onClick={close}/>
+      <Project key={selected.id} item={selected} meta={meta} period={period} rising={special} close={close}/>
+    </>}
   </div>
 }
 
-function Catalog({ meta, topics }: { meta: Meta; topics: Topic[] }) {
-  const [tab, setTab] = useState<Tab>('top')
-  const [mode, setMode] = useState<Mode>('absolute')
-  const quotes = [...meta.items, ...(meta.archive ?? [])]
-    .map(reply => reply.textRu?.trim())
-    .filter((text): text is string => !!text)
-  const [period, setPeriod] = useState<Period>('d1')
-  const [sort, setSort] = useState('rank')
-  const [topic, filter] = useState<Topic>()
-  const [page, move] = useState(1)
-  const [quote, pick] = useState(() => Math.floor(Math.random() * Math.max(1, quotes.length)))
-  const entry = quotes[quote]
-  const [topicSort, orderTopics] = useState('-name')
-  const ordered = [...topics].sort((a, b) => {
-    const diff = topicSort.endsWith('count') ? a.count - b.count : a.name.localeCompare(b.name, 'ru')
-    return (topicSort.startsWith('-') ? diff : -diff) || a.name.localeCompare(b.name, 'ru')
-  })
-  const special = mode !== 'absolute' && tab === 'top'
-  const stats = (topic?.periods ?? meta.periods)[period]
-  const query = tab === 'top' ? 'top?period=' + (special ? mode : period) + (sort === 'rank' || sort === '-rank' ? '' : '&sort=' + sort)
-    : 'projects?page=' + page + '&sort=' + sort
-  const path = query + (topic ? '&topic=' + encodeURIComponent(topic.id) : '')
-  const go = (next: Tab, scope?: Topic) => { setTab(next); move(1); setSort('rank'); filter(scope) }
-  const toggleSort = (key: string) => {
-    const active = sort === 'rank' && tab === 'top' && !special ? period : sort
-    setSort(active === key || (key === 'repo' && !active.endsWith('repo')) ? '-' + key : key)
+function Catalog({meta,topics}:{meta:Meta; topics:Topic[]}) {
+  const [tab,setTab]=useState<Tab>('top')
+  const [mode,setMode]=useState<Mode>('absolute')
+  const [period,setPeriod]=useState<Period>('d1')
+  const [sort,setSort]=useState('')
+  const [topic,filter]=useState<Topic>()
+  const [page,move]=useState(1)
+  const [topicSort,orderTopics]=useState<'count'|'name'>('count')
+  const [search,setSearch]=useState(false)
+  const [text,setText]=useState('')
+  const [query,submit]=useState('')
+  const [quote,pick]=useState(0)
+  const quotes=[...new Set([...meta.items,...(meta.archive ?? [])].map(x=>x.textRu?.trim()).filter(text=>text && !text.includes('микротранзакции')))]
+  const entry=quotes[quote]
+  const special=mode==='rising' && tab==='top'
+  const stats=(topic?.periods ?? meta.periods)[period]
+  const ordered=[...topics].sort((a,b)=>(topicSort==='count' && b.count-a.count) || a.name.localeCompare(b.name,'ru'))
+  const params=new URLSearchParams()
+  if(tab==='top') params.set('period',special?'rising':period)
+  else {
+    params.set('size',String(pageSize))
+    params.set('page',String(page))
+    if(query) params.set('q',query)
+  }
+  if(topic) params.set('topic',topic.id)
+  if(sort && sort!=='rank' && sort!=='-rank') params.set('sort',sort)
+  const path=tab+'?'+params.toString()
+  const metric=sort.replace(/^-/,'')
+  const cardPeriod=metric==='d7' || metric==='d30' ? metric : 'd1'
+  const resetSearch=()=>{setSearch(false); setText(''); submit(''); move(1)}
+  const go=(next:Tab,scope?:Topic)=>{
+    setTab(next); setSort(''); filter(scope); resetSearch()
+    if(next==='top') setMode('absolute')
+  }
+  const toggleSort=(key:string)=>{
+    setSort(sort===key || (key==='repo' && sort!=='-repo') ? '-'+key : key)
     move(1)
   }
-  const topicButton = (key: string, label: string) => {
-    const active = topicSort.endsWith(key)
-    return <button type="button" aria-pressed={active} onClick={() => orderTopics(
-      topicSort === key || (key === 'name' && !active) ? '-' + key : key
-    )}>{label}{active ? (topicSort.startsWith('-') ? ' ↑' : ' ↓') : ' ↕'}</button>
-  }
-  const metric = sort.replace(/^-/, '')
-  const cardPeriod = metric === 'd7' || metric === 'd30' ? metric : 'd1'
+  useEffect(()=>{
+    if(!search || query===text.trim()) return
+    const timer=window.setTimeout(()=>{submit(text.trim()); move(1)},280)
+    return ()=>clearTimeout(timer)
+  },[search,text,query])
   return <div className="ir-catalog">
-    <div className="ir-flex"><h2>{meta.title}</h2><Guide limits={meta.limits} />{release && <small className="ir-version">{release}</small>}<time>{meta.as_of.split('-').reverse().join('.')}</time></div>
+    <div className="ir-flex"><h2>{meta.title}</h2>
+      {release && <small className="ir-version">{release}</small>}
+      <time dateTime={meta.as_of}>{meta.as_of.split('-').reverse().join('.')}</time>
+    </div>
     {entry && <div className="ir-reply">
-      {quotes.length > 1 && <button type="button" aria-label="Другой комментарий"
-        onClick={() => pick((quote + 1) % quotes.length)}><Dice5 size={19} /></button>}
+      {quotes.length>1 ? <button type="button" aria-label="Другой комментарий"
+        onClick={()=>pick((quote+1)%quotes.length)}><Dices size={18}/></button> : <Dices size={18}/>}
       <span lang="ru" aria-live="polite">{entry}</span>
     </div>}
-    <div className="ir-tabs">{(Object.keys(tabNames) as Tab[]).map(key =>
-      <button type="button" key={key} aria-pressed={key === tab} onClick={() => go(key, key === 'topics' ? undefined : topic)}>
-        {key === 'top' && topic ? 'Топ-10 темы' : tabNames[key]} {key !== 'top' && <span>{key === 'projects' ? (topic?.count ?? meta.total) : topics.length}</span>}</button>)}</div>
+    <div className="ir-tabs">{(Object.keys(tabNames) as Tab[]).map(k=>
+      <button type="button" key={k} data-tab={k} aria-pressed={k===tab}
+        onClick={()=>{if(tab!==k)go(k,k==='topics'?undefined:topic)}}>
+        {topic && k==='top' ? 'Топ-10 темы' : topic && k==='projects' ? 'Проекты темы' : tabNames[k]}
+      </button>)}</div>
     {topic && <div className="ir-scope">
-      <button type="button" onClick={() => go('topics')}>← Темы / {topic.name}</button>
-      <button type="button" onClick={() => go(tab)} aria-label="Снять фильтр по теме">Сбросить <X size={13} /></button>
+      <button type="button" onClick={()=>go('topics')}><ChevronLeft size={15}/>Темы</button><strong>{topic.name}</strong>
+      <button type="button" onClick={()=>go(tab)} aria-label="Снять фильтр по теме"><X size={15}/></button>
     </div>}
-    {tab === 'top' && <div className="ir-modes" role="group" aria-label="Как ранжировать Топ-10">{(Object.keys(modes) as Mode[]).map(k =>
-      <button key={k} type="button" aria-pressed={mode===k} onClick={() => {setMode(k); setSort('rank')}}>{modes[k]}</button>)}
+    {tab==='top' && <div className="ir-tools">
+      <div className="ir-modes">
+        <Popover label="Выбрать рейтинг" title={modes[mode]} icon={<RatingMark mode={mode}/>}>
+          {close=>(Object.keys(modes) as Mode[]).map(k=>
+            <button key={k} type="button" data-mode={k} aria-pressed={mode===k}
+              onClick={()=>{setMode(k); setSort(''); close()}}>
+              <RatingMark mode={k}/>{modes[k]}{k===mode && <Check size={16}/>}
+            </button>)}
+        </Popover>
+        <Popover label="Как считается рейтинг" title={modes[mode]}>{labels[mode]}</Popover>
+      </div>
+      {!special && <div className="ir-periods"><div>{(Object.keys(names) as Period[]).map(k=>
+        <button type="button" key={k} data-period={k} aria-pressed={period===k}
+          onClick={()=>{setPeriod(k);setSort('')}}>{names[k]}</button>)}</div></div>}
     </div>}
-    {tab === 'top' && !special && <div className="ir-periods"><div>{(Object.keys(names) as Period[]).map(k =>
-      <button type="button" key={k} aria-pressed={k === period} onClick={() => { setPeriod(k); setSort('rank') }}>{names[k]}</button>)}</div>
-      <span>{!stats.eligible ? 'Нет подходящих проектов' : stats.compared ? <>Сравнили {stats.compared} из {stats.eligible} инструментов · Выросли {stats.rising}{!!stats.bridge && <> · У {stats.bridge} интервал около 32 часов</>}</>
-        : <>Ждём замеров · {stats.eligible} инструментов в наблюдении</>}</span></div>}
-    {tab === 'topics' ? <>
-      <div className="ir-periods"><div>{topicButton('name', 'По названию')}{topicButton('count', 'По числу проектов')}</div></div>
-      <div className="ir-topics">{ordered.map(t =>
-      <button type="button" key={t.id} onClick={() => go('projects', t)}>{t.name}<small>Проектов · {t.count}</small></button>)}</div></> :
-      <Results mode={mode} key={path + (sort === '-rank' ? '#reverse' : '')} path={path} tab={tab} sort={sort} page={page} move={move} meta={meta} stats={stats}
-        period={special ? 'd7' : tab === 'top' ? period : cardPeriod} toggleSort={toggleSort} seeAll={() => go('projects', topic)} />}
+    {tab==='projects' && <div className="ir-tools ir-find">
+      <span>{projectCount(topic?.count ?? meta.total)}</span>
+      {search ? <div className="ir-search"><Search size={16}/>
+        <input autoFocus type="search" aria-label="Проект или автор" placeholder="Проект или автор" maxLength={150}
+          value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Escape') resetSearch()}}/>
+        <button type="button" aria-label="Закрыть поиск" onClick={resetSearch}><X size={16}/></button>
+      </div> : <button type="button" aria-label="Найти проект" onClick={()=>setSearch(true)}><Search size={17}/></button>}
+    </div>}
+    {tab==='topics' ? <>
+      <div className="ir-periods"><div>
+        <button type="button" aria-pressed={topicSort==='count'} onClick={()=>orderTopics('count')}>По числу проектов</button>
+        <button type="button" aria-pressed={topicSort==='name'} onClick={()=>orderTopics('name')}>По алфавиту</button>
+      </div></div>
+      <div className="ir-topics">{ordered.map(t=>{
+        const Icon=icons[t.id] ?? Blocks
+        return <button type="button" key={t.id} data-topic={t.id} onClick={()=>go('projects',t)}>
+          <span className="ir-flex"><Icon/><ArrowUpRight size={16}/></span>{t.name}<small>{projectCount(t.count)}</small>
+        </button>
+      })}</div></> :
+      params.toString().length>256 ? <div className="ir-empty" role="status">Сократите запрос.</div> :
+      <Results mode={mode} key={path+(sort==='-rank'?'#reverse':'')} path={path} tab={tab} sort={sort} page={page} move={n=>{if(n!==page) {
+        move(n); document.querySelector('.ir-tabs')?.scrollIntoView({block:'nearest'})
+      }}} meta={meta} stats={stats} period={special?'d7':tab==='top'?period:cardPeriod}
+        toggleSort={toggleSort} seeAll={()=>go('projects',topic)}/>}
   </div>
 }
 

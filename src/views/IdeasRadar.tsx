@@ -151,8 +151,7 @@ const pageSize = 12
 function RankingHelp({mode, period}: {mode: Mode; period: Period}) {
   const span = intervalText[period]
   if (mode === 'absolute') return <>
-    Выше тот, кто прибавил больше звёзд {span.recent}. Если прибавка одинаковая, сравниваем рост в процентах.
-    <p className="ir-rate-example">Например, два проекта получили по 10 звёзд. У первого было 100 звёзд, у второго — 1 000. Первый выше, потому что вырос на 10%, а второй — на 1%.</p>
+    Выше тот, кто прибавил больше звёзд {span.recent}. При равном приросте выше проект, у которого сейчас больше звёзд.
   </>
   return <>
     Сравниваем, на сколько процентов выросло число звёзд {span.recent} и {span.earlier}.
@@ -268,7 +267,6 @@ function Project({ item, meta, period, rising, close }: { item: Item; meta: Meta
     {item.measured !== meta.as_of && <small>Последний замер {item.measured.split('-').reverse().join('.')}</small>}
     <p>{item.text}</p>
     {item.review && item.text!==item.review && <p className="ir-review">{item.review}</p>}
-    {item.reason && !item.subjects?.length && <p className="ir-review">{item.reason}</p>}
     {!!item.subjects?.length && <details className="ir-original"><summary>Темы проекта</summary>
       <p>{item.subjects.join(' · ')}</p>{item.reason && <small>{item.reason}</small>}
     </details>}
@@ -346,7 +344,7 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
     <h3>{!top ? 'Проектов не найдено' : !stats.eligible ? 'Пока нет проектов для рейтинга'
       : special ? data.compared ? 'Пока никто не прошёл отбор' : 'Пока не можем сравнить темпы роста'
       : stats.compared ? 'Пока нет проектов с ростом' : 'Пока мало замеров'}</h3>
-    <p>{!top ? 'Попробуйте другое название или имя автора.' : !stats.eligible ? 'В списке темы могут быть примеры и инструменты, которым нужна проверка.' : special && !data.compared ?
+    <p>{!top ? 'Попробуйте другое название или имя автора.' : !stats.eligible ? 'В этой теме пока нет проектов, которые подходят для рейтинга.' : special && !data.compared ?
       intervalText[period].need + ' В начале первого периода нужна хотя бы одна звезда, а к концу — больше.' : !special && !stats.compared ?
       'Для рейтинга нужны два сопоставимых замера за выбранный срок.' : 'За этот период ни один проект не прошёл отбор.'}</p>
     {top && <button className="ir-green" type="button" onClick={seeAll}>Открыть проекты →</button>}
@@ -403,15 +401,14 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
   </div>
 }
 
-type CatalogData = { meta: Meta; topics: Topic[]; sources: Topic[]; gaps?:Topic[]; unassigned?:Topic|null }
-function Catalog({meta,topics,sources,gaps,unassigned}:CatalogData) {
+type CatalogData = { meta: Meta; topics: Topic[] }
+function Catalog({meta,topics}:CatalogData) {
   const [tab,setTab]=useState<Tab>('top')
   const [mode,setMode]=useState<Mode>('absolute')
   const [period,setPeriod]=useState<Period>('d1')
   const [sort,setSort]=useState('')
   const [topic,filter]=useState<Topic>()
   const [page,move]=useState(1)
-  const [bySource,setBySource]=useState(false)
   const [topicSort,orderTopics]=useState<'count'|'name'>('count')
   const [search,setSearch]=useState(false)
   const [text,setText]=useState('')
@@ -421,7 +418,7 @@ function Catalog({meta,topics,sources,gaps,unassigned}:CatalogData) {
   const entry=quotes[quote]
   const special=mode==='rising' && tab==='top'
   const stats=(topic?.periods ?? meta.periods)[period]
-  const ordered=[...(bySource ? sources : topics)].sort((a,b)=>(topicSort==='count' && b.count-a.count) || a.name.localeCompare(b.name,'ru'))
+  const ordered=[...topics].sort((a,b)=>(topicSort==='count' && b.count-a.count) || a.name.localeCompare(b.name,'ru'))
   const params=new URLSearchParams()
   if(tab==='top') params.set('period',special?'rising_'+period:period)
   else {
@@ -464,7 +461,7 @@ function Catalog({meta,topics,sources,gaps,unassigned}:CatalogData) {
         {topic && k==='top' ? 'Топ-10 темы' : topic && k==='projects' ? 'Проекты темы' : tabNames[k]}
       </button>)}</div>
     {topic && <div className="ir-scope">
-      <button type="button" onClick={()=>go('topics')}><ChevronLeft size={15}/>Темы</button><strong>{topic.id.startsWith('source:')?'Запрос · ':''}{topic.name}</strong>
+      <button type="button" onClick={()=>go('topics')}><ChevronLeft size={15}/>Темы</button><strong>{topic.name}</strong>
       <button type="button" onClick={()=>go(tab)} aria-label="Снять фильтр по теме"><X size={15}/></button>
     </div>}
     {tab==='top' && <div className="ir-tools">
@@ -494,19 +491,10 @@ function Catalog({meta,topics,sources,gaps,unassigned}:CatalogData) {
     </div>}
     {tab==='topics' ? <>
       <div className="ir-periods"><div>
-        {sources.length>0 && <>
-          <button type="button" data-scope="purpose" aria-pressed={!bySource} onClick={()=>setBySource(false)}>По назначению</button>
-          <button type="button" data-scope="source" aria-pressed={bySource} onClick={()=>setBySource(true)}>По запросам</button>
-        </>}
-      </div><div>
         <button type="button" aria-pressed={topicSort==='count'} onClick={()=>orderTopics('count')}>По числу проектов</button>
         <button type="button" aria-pressed={topicSort==='name'} onClick={()=>orderTopics('name')}>По алфавиту</button>
       </div>
-        {!bySource && (gaps ?? (unassigned ? [unassigned] : [])).map(gap=>
-          <button key={gap.id} type="button" data-topic={gap.id} className="ir-green"
-            onClick={()=>go('projects',gap)}>{gap.name} · {fmt(gap.count)} →</button>)}
       </div>
-      {bySource && <p className="ir-review">Здесь проекты сгруппированы по запросам, которые их нашли. Совпадение с запросом ещё не подтверждает назначение.</p>}
       <div className="ir-topics">{ordered.map(t=>{
         const Icon=icons[t.id] ?? Blocks
         return <button type="button" key={t.id} data-topic={t.id} onClick={()=>go('projects',t)}>
@@ -527,10 +515,10 @@ export function IdeasRadar() {
   const [attempt, retry] = useState(0)
   useEffect(() => {
     const request = new AbortController()
-    Promise.all([get<Meta>('info', request.signal), get<{ items: Topic[]; sources?:Topic[]; gaps?:Topic[]; unassigned?:Topic|null; as_of: string }>('topics', request.signal)])
+    Promise.all([get<Meta>('info', request.signal), get<{ items: Topic[]; as_of: string }>('topics', request.signal)])
       .then(([meta, topics]) => {
         if (meta.as_of !== topics.as_of || (meta.as_of && !(Object.keys(names) as Period[]).every(key => meta.periods?.[key]))) throw new Error('invalid')
-        setData({ meta, topics: topics.items, sources:topics.sources ?? [], gaps:topics.gaps, unassigned:topics.unassigned })
+        setData({ meta, topics: topics.items })
       })
       .catch(() => { if (!request.signal.aborted) setError(true) })
     return () => request.abort()

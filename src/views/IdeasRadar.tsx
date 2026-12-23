@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp,
   Check, Dices, GitFork, Star, Search, X, type LucideIcon, ChartNoAxesCombined,
   PanelsTopLeft, LayoutTemplate, MousePointer2, CodeXml, Globe, ScanLine, Blocks, SwatchBook, Bot, WandSparkles,
-  ListChecks, Accessibility, MessagesSquare, TextCursorInput, PenTool, Palette, LayoutDashboard, Presentation, Image, Clapperboard,
+  ListChecks, Accessibility, MessagesSquare, TextCursorInput, PenTool, Palette, LayoutDashboard, Presentation, Image, Clapperboard, Camera, Workflow, Film, ScanEye, Plug, Layers, Send, GalleryHorizontalEnd, Type, Megaphone, Paintbrush, BookOpen,
 } from 'lucide-react'
 import { fetchBoard } from '../portal-session'
 import './ideas-radar.css'
@@ -16,13 +16,13 @@ type Link = { title: string; url: string }
 type Stats = { bridge?: number; eligible: number; compared: number; rising: number; min_seconds: number; max_seconds: number }
 const modes = {
   absolute: 'Лидеры роста',
-  rising: 'Набирают темп',
+  rising: 'Кто ускорился',
 }
 type Mode = keyof typeof modes
 type Reply = Link & { text: string; textRu?: string }
 type Meta = {
   archive?: Reply[]
-  limits?: { n:number; median?:number; popular?:number; large?:number; forks?:number }
+  limits?: { n:number; medium?:number; popular?:number; large?:number }
   as_of: string; title: string; total: number; default: Period
   items: Reply[]; logos: Record<string, string>; periods: Record<Period, Stats>
 }
@@ -31,13 +31,16 @@ type Item = {
   id: string; place: number | null; repo: string; url: string; stars: number | null; forks: number | null
   measured: string; bridge?: boolean; scale: string | null; motion: string | null; previous: number | null; age: number | null; steady: boolean
   level: string; trend: string; at: string; text: string; benefit: string
+  review?:string|null; subjects?:string[]; reason?:string|null
+  summaryRu?: string | null
+  tempo?: {score:number} | null
   detail?: string; original?: boolean; documentation?: string
   windows: Record<Period, { start: string | null; change: number | null }>
   publications: (Link & { source: string; format: string; kind: 'project' | 'topic' })[]
 }
 type Page = { measured?: number; compared?:number; eligible?:number; rising?:number; as_of: string; total: number; items: Item[] }
 const tabNames: Record<Tab, string> = { top: 'Топ-10', projects: 'Все проекты', topics: 'Темы' }
-const sizes: Record<string,string> = {small:'Небольшой', medium:'Средний', popular:'Популярный', large:'Крупный'}
+const sizes: Record<string,string> = {small:'Маленький', medium:'Средний', popular:'Заметный', large:'Звезда'}
 const signed = (n:number | null) => (n != null && n > 0 ? '+' : '') + fmt(n)
 const safeLink = (value?: string) => {
   try {
@@ -68,7 +71,9 @@ function projectCount(n:number) {
   return fmt(n)+' '+word
 }
 
-const icons: Record<string,LucideIcon> = {ui:PanelsTopLeft,wireframe:LayoutTemplate,prototype:MousePointer2,'to-code':CodeXml,'to-design':Globe,screenshot:ScanLine,system:Blocks,tokens:SwatchBook,agents:Bot,skills:WandSparkles,audit:ListChecks,accessibility:Accessibility,research:MessagesSquare,writing:TextCursorInput,icons:PenTool,branding:Palette,layout:LayoutDashboard,slides:Presentation,image:Image,motion:Clapperboard}
+const icons: Record<string,LucideIcon> = {ui:PanelsTopLeft,wireframe:LayoutTemplate,prototype:MousePointer2,'to-code':CodeXml,'to-design':Globe,screenshot:ScanLine,system:Blocks,tokens:SwatchBook,agents:Bot,skills:WandSparkles,audit:ListChecks,accessibility:Accessibility,research:MessagesSquare,writing:TextCursorInput,icons:PenTool,branding:Palette,layout:LayoutDashboard,slides:Presentation,image:Image,motion:Clapperboard, capture:Camera, diagrams:Workflow, video:Film, 'visual-qa':ScanEye,
+  'screen-analysis':ScanEye, editor:Layers, extensions:Plug, handoff:Send, palette:Type, references:BookOpen, sites:Globe,
+  creatives:Megaphone, 'visual-prompts':Paintbrush, templates:GalleryHorizontalEnd }
 function RatingMark({mode}:{mode:Mode}){
  return <svg aria-hidden="true" className="ir-rating-mark" viewBox="0 0 24 24" width="21" height="21" fill="none" strokeLinecap="round" strokeLinejoin="round">
  {mode==='absolute'?<>
@@ -143,10 +148,33 @@ function Place({rank}:{rank:number}){
  </svg>}{rank}</span>
 }
 const pageSize = 12
-const labels: Record<Mode, string> = {
-  absolute: 'Выше проекты, которые прибавили больше звёзд за выбранный срок. При равенстве сравниваем рост в процентах.',
-  rising: 'Ускорение показывает, на сколько больше звёзд проект прибавил за неделю. Если на прошлой неделе звёзд стало меньше, за основу берём ноль.',
+function RankingHelp({mode, period}: {mode: Mode; period: Period}) {
+  const span = intervalText[period]
+  if (mode === 'absolute') return <>
+    Выше тот, кто прибавил больше звёзд {span.recent}. Если прибавка одинаковая, сравниваем рост в процентах.
+    <p className="ir-rate-example">Например, два проекта получили по 10 звёзд. У первого было 100 звёзд, у второго — 1 000. Первый выше, потому что вырос на 10%, а второй — на 1%.</p>
+  </>
+  return <>
+    Сравниваем, на сколько процентов выросло число звёзд {span.recent} и {span.earlier}.
+    <p className="ir-rate-example"><strong>×2</strong> означает, что темп роста удвоился.</p>
+    <dl aria-label="Пример расчёта">
+      <div><dt>Было 100 ★, стало 110</dt><dd>+10%</dd></div>
+      <div><dt>Было 110 ★, стало 132</dt><dd>+20%</dd></div>
+    </dl>
+    <p className="ir-rate-example">Каждый раз считаем процент от числа звёзд на старте. Делим 20% на 10% и получаем <strong>×2</strong>.</p>
+    <details className="ir-original">
+      <summary>Кто попадает в топ</summary>
+      Нужны три замера. Если на старте было 0 звёзд или за первый период звёзд не прибавилось, ускорение не считаем.
+      <ul>
+        <li>Темп роста увеличился хотя бы вдвое.</li>
+        <li>За второй период проект прибавил хотя бы на 5 звёзд больше, чем за первый.</li>
+        <li>За второй период число звёзд выросло хотя бы на 1% или на 50 звёзд.</li>
+      </ul>
+      Чем больше множитель, тем выше место. При равенстве выше проект с большей прибавкой за второй период.
+    </details>
+  </>
 }
+
 function Popover({ label, title, icon, children }: {
   label: string; title: string; icon?: ReactNode; children: ReactNode | ((close: () => void) => ReactNode)
 }) {
@@ -173,12 +201,15 @@ function Popover({ label, title, icon, children }: {
       el.style.top = Math.max(8, Math.min(y, innerHeight - el.offsetHeight - 8)) + 'px'
     }
     place()
+    const resize = new ResizeObserver(place)
+    if (box.current) resize.observe(box.current)
     window.addEventListener('pointerdown', dismiss, true)
     window.addEventListener('focusin', dismiss, true)
     window.addEventListener('keydown', key, true)
     window.addEventListener('scroll', place, true)
     window.addEventListener('resize', place)
     return () => {
+      resize.disconnect()
       window.removeEventListener('pointerdown', dismiss, true)
       window.removeEventListener('focusin', dismiss, true)
       window.removeEventListener('keydown', key, true)
@@ -197,34 +228,54 @@ function Popover({ label, title, icon, children }: {
 }
 
 function SizeGuide({limits}: {limits:Meta['limits']}) {
+  const bands = limits?.medium == null || limits.popular == null || limits.large == null ? [] : [
+    {name:sizes.small, from:0, to:limits.medium},
+    {name:sizes.medium, from:limits.medium, to:limits.popular},
+    {name:sizes.popular, from:limits.popular, to:limits.large},
+    {name:sizes.large, from:limits.large, to:null},
+  ]
   return <Popover label="Как определяется масштаб" title="Масштаб проекта">
-    {limits?.median != null && limits.popular != null && limits.large != null && limits.forks != null ? <>
-      Размер проекта по накопленным звёздам и форкам. На место в Топ-10 он не влияет.
-      <dl><dt>Небольшой</dt><dd>до {fmt(limits.median - 1)} ★</dd>
-        <dt>Средний</dt><dd>{fmt(limits.median)}–{fmt(limits.popular - 1)} ★</dd>
-        <dt>Популярный</dt><dd>от {fmt(limits.popular)} ★</dd>
-        <dt>Крупный</dt><dd>от {fmt(limits.large)} ★ и {fmt(limits.forks)} форков</dd></dl>
-    </> : 'Для оценки нужно 30 профильных проектов с обоими счётчиками.'}
+    {bands.length ? <>
+      Масштаб зависит от общего числа звёзд на GitHub. Смена периода и число форков на него не влияют.
+      <dl>{bands.filter(b=>b.to==null || b.to>b.from).map(b=>
+        <div key={b.name}><dt>{b.name}</dt><dd>{b.to==null?'от '+fmt(b.from):
+          b.to===b.from+1?fmt(b.from):fmt(b.from)+'–'+fmt(b.to-1)} ★</dd></div>)}</dl>
+    </> : 'Границы масштаба недоступны.'}
   </Popover>
 }
 
-function score(item: Item, period: Period, rising: boolean) {
-  const gain=item.windows[period].change
-  if (!rising || gain == null) return gain
-  return item.previous == null ? null : gain - Math.max(0, item.previous)
+const intervalText = {
+  d1:{recent:'за последние сутки', earlier:'за предыдущие сутки', need:'Нужны замеры за сегодня, вчера и позавчера.'},
+  d7:{recent:'за последние 7 дней', earlier:'за предыдущие 7 дней', need:'Нужны замеры за сегодня, 7 и 14 дней назад.'},
+  d30:{recent:'за последние 30 дней', earlier:'за предыдущие 30 дней', need:'Нужны замеры за сегодня, 30 и 60 дней назад.'},
 }
 
+function factor(value:number|null) {
+  return value==null ? '—' : '×'+value.toLocaleString('ru-RU',{maximumFractionDigits:2})
+}
+
+function score(item: Item, period: Period, rising: boolean) {
+  return rising ? item.tempo?.score ?? null : item.windows[period].change
+}
 
 function Project({ item, meta, period, rising, close }: { item: Item; meta: Meta; period: Period; rising:boolean; close: () => void }) {
   return <aside aria-label="Карточка проекта">
     <div className="ir-flex"><h3>{item.repo.split('/').pop()}</h3>
       <button type="button" aria-label="Закрыть карточку" onClick={close}><X size={18} /></button></div>
     <div className="ir-metrics"><Star size={16} fill="currentColor"/><strong>{fmt(item.stars)}</strong>
-      {rising ? <span className="ir-green">{signed(score(item,period,true))}</span> : change(item,period)}
+      {rising ? <span className="ir-green">Ускорение {factor(score(item,period,true))}</span> : change(item,period)}
     </div>
     {item.measured !== meta.as_of && <small>Последний замер {item.measured.split('-').reverse().join('.')}</small>}
     <p>{item.text}</p>
-    {item.detail && <p>{item.original && <><b>Из описания автора</b><br /></>}{item.detail}</p>}
+    {item.review && item.text!==item.review && <p className="ir-review">{item.review}</p>}
+    {item.reason && !item.subjects?.length && <p className="ir-review">{item.reason}</p>}
+    {!!item.subjects?.length && <details className="ir-original"><summary>Темы проекта</summary>
+      <p>{item.subjects.join(' · ')}</p>{item.reason && <small>{item.reason}</small>}
+    </details>}
+    {item.detail && (item.original ? <>
+      {item.summaryRu && <p className="ir-ru"><b>Из описания автора</b><br />{item.summaryRu}</p>}
+      <details className="ir-original"><summary>Оригинал описания</summary><p dir="auto">{item.detail}</p></details>
+    </> : <p>{item.detail}</p>)}
     {safeLink(item.documentation) && <a className="ir-green" href={safeLink(item.documentation)} {...external}>Как работает проект ↗</a>}
     {item.benefit && <><h4>Польза для УД</h4><p>{item.benefit}</p></>}
     <h4 className="ir-links">Публикации по теме</h4>
@@ -292,13 +343,13 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
   }
   if (!data.items.length) return <div className="ir-empty" role="status">
     <ChartNoAxesCombined size={25}/>
-    <h3>{!top ? 'Проектов не найдено' : !stats.eligible ? 'В этой теме пока нет проектов'
-      : special ? data.compared ? 'Пока нет ускорения' : 'Ждём замеры за две недели'
+    <h3>{!top ? 'Проектов не найдено' : !stats.eligible ? 'Пока нет проектов для рейтинга'
+      : special ? data.compared ? 'Пока никто не прошёл отбор' : 'Пока не можем сравнить темпы роста'
       : stats.compared ? 'Пока нет проектов с ростом' : 'Пока мало замеров'}</h3>
-    <p>{!top ? 'Попробуйте другое название или имя автора.' : special && !data.compared ?
-      'Для сравнения нужны три замера с интервалом в неделю.' : !special && !stats.compared ?
+    <p>{!top ? 'Попробуйте другое название или имя автора.' : !stats.eligible ? 'В списке темы могут быть примеры и инструменты, которым нужна проверка.' : special && !data.compared ?
+      intervalText[period].need + ' В начале первого периода нужна хотя бы одна звезда, а к концу — больше.' : !special && !stats.compared ?
       'Для рейтинга нужны два сопоставимых замера за выбранный срок.' : 'За этот период ни один проект не прошёл отбор.'}</p>
-    {top && stats.eligible > 0 && <button className="ir-green" type="button" onClick={seeAll}>Открыть проекты →</button>}
+    {top && <button className="ir-green" type="button" onClick={seeAll}>Открыть проекты →</button>}
   </div>
   return <div className={'ir-layout' + (selected ? ' ir-show' : '')}>
     <div className="ir-sheet"><div className="ir-scroll">
@@ -320,8 +371,8 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
               {item.steady && item.previous!=null && item.windows.d7.change!=null && <GrowthBadge project={item}/>}
             </div></td>
             {top && <td><div className="ir-gain">
-              <span className="ir-green">{signed(gain)}</span>
-              {gain!=null && gain>0 && <i aria-hidden style={{ width: Math.max(3,68*gain/maximum) }}/>}
+              <span className="ir-green">{special ? factor(gain) : signed(gain)}</span>
+              {!special && gain!=null && gain>0 && <i aria-hidden style={{ width: Math.max(3,68*gain/maximum) }}/>}
             </div></td>}
             <td>{fmt(item.stars)}</td><td>{fmt(item.forks)}</td>
             {!top && <><td>{change(item,'d1')}</td><td>{change(item,'d7')}</td><td>{change(item,'d30')}</td></>}
@@ -352,13 +403,15 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
   </div>
 }
 
-function Catalog({meta,topics}:{meta:Meta; topics:Topic[]}) {
+type CatalogData = { meta: Meta; topics: Topic[]; sources: Topic[]; gaps?:Topic[]; unassigned?:Topic|null }
+function Catalog({meta,topics,sources,gaps,unassigned}:CatalogData) {
   const [tab,setTab]=useState<Tab>('top')
   const [mode,setMode]=useState<Mode>('absolute')
   const [period,setPeriod]=useState<Period>('d1')
   const [sort,setSort]=useState('')
   const [topic,filter]=useState<Topic>()
   const [page,move]=useState(1)
+  const [bySource,setBySource]=useState(false)
   const [topicSort,orderTopics]=useState<'count'|'name'>('count')
   const [search,setSearch]=useState(false)
   const [text,setText]=useState('')
@@ -368,9 +421,9 @@ function Catalog({meta,topics}:{meta:Meta; topics:Topic[]}) {
   const entry=quotes[quote]
   const special=mode==='rising' && tab==='top'
   const stats=(topic?.periods ?? meta.periods)[period]
-  const ordered=[...topics].sort((a,b)=>(topicSort==='count' && b.count-a.count) || a.name.localeCompare(b.name,'ru'))
+  const ordered=[...(bySource ? sources : topics)].sort((a,b)=>(topicSort==='count' && b.count-a.count) || a.name.localeCompare(b.name,'ru'))
   const params=new URLSearchParams()
-  if(tab==='top') params.set('period',special?'rising':period)
+  if(tab==='top') params.set('period',special?'rising_'+period:period)
   else {
     params.set('size',String(pageSize))
     params.set('page',String(page))
@@ -411,7 +464,7 @@ function Catalog({meta,topics}:{meta:Meta; topics:Topic[]}) {
         {topic && k==='top' ? 'Топ-10 темы' : topic && k==='projects' ? 'Проекты темы' : tabNames[k]}
       </button>)}</div>
     {topic && <div className="ir-scope">
-      <button type="button" onClick={()=>go('topics')}><ChevronLeft size={15}/>Темы</button><strong>{topic.name}</strong>
+      <button type="button" onClick={()=>go('topics')}><ChevronLeft size={15}/>Темы</button><strong>{topic.id.startsWith('source:')?'Запрос · ':''}{topic.name}</strong>
       <button type="button" onClick={()=>go(tab)} aria-label="Снять фильтр по теме"><X size={15}/></button>
     </div>}
     {tab==='top' && <div className="ir-tools">
@@ -423,11 +476,13 @@ function Catalog({meta,topics}:{meta:Meta; topics:Topic[]}) {
               <RatingMark mode={k}/>{modes[k]}{k===mode && <Check size={16}/>}
             </button>)}
         </Popover>
-        <Popover label="Как считается рейтинг" title={modes[mode]}>{labels[mode]}</Popover>
+        <Popover label="Как считается рейтинг" title={modes[mode]}>
+          <RankingHelp mode={mode} period={period}/>
+        </Popover>
       </div>
-      {!special && <div className="ir-periods"><div>{(Object.keys(names) as Period[]).map(k=>
+      <div className="ir-periods"><div>{(Object.keys(names) as Period[]).map(k=>
         <button type="button" key={k} data-period={k} aria-pressed={period===k}
-          onClick={()=>{setPeriod(k);setSort('')}}>{names[k]}</button>)}</div></div>}
+          onClick={()=>{setPeriod(k);setSort('')}}>{names[k]}</button>)}</div></div>
     </div>}
     {tab==='projects' && <div className="ir-tools ir-find">
       <span>{projectCount(topic?.count ?? meta.total)}</span>
@@ -439,9 +494,19 @@ function Catalog({meta,topics}:{meta:Meta; topics:Topic[]}) {
     </div>}
     {tab==='topics' ? <>
       <div className="ir-periods"><div>
+        {sources.length>0 && <>
+          <button type="button" data-scope="purpose" aria-pressed={!bySource} onClick={()=>setBySource(false)}>По назначению</button>
+          <button type="button" data-scope="source" aria-pressed={bySource} onClick={()=>setBySource(true)}>По запросам</button>
+        </>}
+      </div><div>
         <button type="button" aria-pressed={topicSort==='count'} onClick={()=>orderTopics('count')}>По числу проектов</button>
         <button type="button" aria-pressed={topicSort==='name'} onClick={()=>orderTopics('name')}>По алфавиту</button>
-      </div></div>
+      </div>
+        {!bySource && (gaps ?? (unassigned ? [unassigned] : [])).map(gap=>
+          <button key={gap.id} type="button" data-topic={gap.id} className="ir-green"
+            onClick={()=>go('projects',gap)}>{gap.name} · {fmt(gap.count)} →</button>)}
+      </div>
+      {bySource && <p className="ir-review">Здесь проекты сгруппированы по запросам, которые их нашли. Совпадение с запросом ещё не подтверждает назначение.</p>}
       <div className="ir-topics">{ordered.map(t=>{
         const Icon=icons[t.id] ?? Blocks
         return <button type="button" key={t.id} data-topic={t.id} onClick={()=>go('projects',t)}>
@@ -451,21 +516,21 @@ function Catalog({meta,topics}:{meta:Meta; topics:Topic[]}) {
       params.toString().length>256 ? <div className="ir-empty" role="status">Сократите запрос.</div> :
       <Results mode={mode} key={path+(sort==='-rank'?'#reverse':'')} path={path} tab={tab} sort={sort} page={page} move={n=>{if(n!==page) {
         move(n); document.querySelector('.ir-tabs')?.scrollIntoView({block:'nearest'})
-      }}} meta={meta} stats={stats} period={special?'d7':tab==='top'?period:cardPeriod}
+      }}} meta={meta} stats={stats} period={tab==='top'?period:cardPeriod}
         toggleSort={toggleSort} seeAll={()=>go('projects',topic)}/>}
   </div>
 }
 
 export function IdeasRadar() {
-  const [data, setData] = useState<{ meta: Meta; topics: Topic[] }>()
+  const [data, setData] = useState<CatalogData>()
   const [error, setError] = useState(false)
   const [attempt, retry] = useState(0)
   useEffect(() => {
     const request = new AbortController()
-    Promise.all([get<Meta>('info', request.signal), get<{ items: Topic[]; as_of: string }>('topics', request.signal)])
+    Promise.all([get<Meta>('info', request.signal), get<{ items: Topic[]; sources?:Topic[]; gaps?:Topic[]; unassigned?:Topic|null; as_of: string }>('topics', request.signal)])
       .then(([meta, topics]) => {
         if (meta.as_of !== topics.as_of || (meta.as_of && !(Object.keys(names) as Period[]).every(key => meta.periods?.[key]))) throw new Error('invalid')
-        setData({ meta, topics: topics.items })
+        setData({ meta, topics: topics.items, sources:topics.sources ?? [], gaps:topics.gaps, unassigned:topics.unassigned })
       })
       .catch(() => { if (!request.signal.aborted) setError(true) })
     return () => request.abort()

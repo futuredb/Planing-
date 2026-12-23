@@ -188,3 +188,12 @@
  .ir-catalog .ir-name small{font-size:11px}
  .ir-gain i{max-width:43px}
 }
+
+.ir-popup dl>div{display:contents}
+.ir-catalog .ir-original{margin:10px 0 14px;overflow-wrap:anywhere}
+.ir-catalog .ir-original summary{cursor:pointer;color:var(--muted-strong);font-weight:520;font-size:13px}
+.ir-catalog .ir-original[open] summary{margin-bottom:8px}
+.ir-catalog .ir-ru{overflow-wrap:anywhere}
+
+.ir-catalog .ir-review{font-size:13px;line-height:1.5;color:var(--muted-strong);margin:0 0 14px}
+.ir-popup .ir-rate-example{font:inherit;color:inherit;margin:9px 0 0}

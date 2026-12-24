@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp,
   Dices, GitFork, Star, Search, X, type LucideIcon, ChartNoAxesCombined,
@@ -16,7 +16,8 @@ type Link = { title: string; url: string }
 type Stats = { bridge?: number; eligible: number; compared: number; rising: number; min_seconds: number; max_seconds: number }
 const modes = {
   absolute: 'Лидеры роста',
-  rising: 'Кто ускорился',
+  spikes: 'Всплески интереса',
+  early: 'Ранние сигналы',
 }
 type Mode = keyof typeof modes
 type Reply = Link & { text: string; textRu?: string }
@@ -34,14 +35,15 @@ type Item = {
   review?:string|null; subjects?:string[]; reason?:string|null
   summaryRu?: string | null
   watchVideo?: string | null
-  tempo?: {score:number; estimated?:boolean} | null
+  interest?: {now:number; normal:number|null; B:number|null; age:number; duration:number
+    peak:number|null; single_day:string|null; weeks?:number[]; estimated:boolean} | null
   detail?: string; original?: boolean; documentation?: string
   windows: Record<Period, { start: string | null; change: number | null; source?: "archive" | "combined"; young?:boolean }>
   publications: (Link & { source: string; format: string; kind: 'project' | 'topic' })[]
 }
 type Page = { measured?: number; compared?:number; eligible?:number; rising?:number; as_of: string; total: number; items: Item[] }
 const tabNames: Record<Tab, string> = { top: 'Топ-10', projects: 'Все проекты', topics: 'Темы' }
-const sizes: Record<string,string> = {small:'Маленький', medium:'Средний', popular:'Заметный', large:'Звезда'}
+const sizes: Record<string,string> = {small:'Маленький', medium:'Средний', popular:'Заметный', large:'Крупный'}
 const signed = (n:number | null) => (n != null && n > 0 ? '+' : '') + fmt(n)
 const safeLink = (value?: string) => {
   try {
@@ -51,9 +53,9 @@ const safeLink = (value?: string) => {
 }
 const external = { target: '_blank', rel: 'noopener noreferrer' }
 const fmt = (n: number | null) => n == null ? '—' : n.toLocaleString('ru-RU',{useGrouping:'always'})
-function estimate(item: Item, period: Period, rising=false) {
+function estimate(item: Item, period: Period) {
   const window = item.windows[period]
-  if (!(rising ? item.tempo?.estimated : window.source)) return null
+  if (!window.source) return null
   const title = window.young ? 'По архиву GitHub с даты запуска проекта' : 'Оценка по архиву GitHub'
   return <span className="ir-approx" title={title} aria-label={title}>≈</span>
 }
@@ -82,6 +84,9 @@ const icons: Record<string,LucideIcon> = {ui:PanelsTopLeft,wireframe:LayoutTempl
   'screen-analysis':ScanEye, editor:Layers, extensions:Plug, handoff:Send, palette:Type, references:BookOpen, sites:Globe,
   creatives:Megaphone, 'visual-prompts':Paintbrush, templates:GalleryHorizontalEnd }
 function RatingMark({mode}:{mode:Mode}){
+ if (mode==='early') return <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#268853" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+   <path d="M12 20v-6C11 8 7 8 3 8c0 6 4 8 9 7M12 13c0-7 4-9 10-10 0 7-3 10-10 10" fill="#98dea5"/><path d="M6 21q6-3 12 0"/>
+ </svg>
  return <svg aria-hidden="true" className="ir-rating-mark" viewBox="0 0 24 24" width="21" height="21" fill="none" strokeLinecap="round" strokeLinejoin="round">
  {mode==='absolute'?<>
    <path d="M2 11.2 6.4 7M2.8 17.6 8 12.4M7.9 19.3 10 17.2" stroke="#1c9460" strokeWidth="2.1"/>
@@ -156,34 +161,29 @@ function Place({rank}:{rank:number}){
 }
 const pageSize = 12
 function RankingHelp({mode, period}: {mode: Mode; period: Period}) {
-  const span = intervalText[period]
-  const source = period !== 'd1' && <p className="ir-rate-example">
-    ≈ — оценка по архиву GitHub. Архив учитывает только те звёзды, которые ещё не сняли на дату загрузки.
-    Для новых проектов считаем с даты создания. Как только у радара есть все замеры, показываем точный результат.
-  </p>
-  if (mode === 'absolute') return <>
-    Выше тот, кто прибавил больше звёзд {span.recent}. При равном приросте выше проект, у которого сейчас больше звёзд.{source}
-  </>
-  return <>
-    Сравниваем, на сколько процентов выросло число звёзд {span.recent} и {span.earlier}.
-    <p className="ir-rate-example"><strong>×2</strong> означает, что темп роста удвоился.</p>
-    <dl aria-label="Пример расчёта">
-      <div><dt>Было 100 ★, стало 110</dt><dd>+10%</dd></div>
-      <div><dt>Было 110 ★, стало 132</dt><dd>+20%</dd></div>
-    </dl>
-    <p className="ir-rate-example">Каждый раз считаем процент от числа звёзд на старте. Делим 20% на 10% и получаем <strong>×2</strong>.</p>
-    {source}
-    <details className="ir-original">
-      <summary>Кто попадает в топ</summary>
-      Нужны три замера через равные промежутки времени. Если на старте было 0 звёзд или за первый период звёзд не прибавилось, ускорение не считаем. Рост с нуля до пяти — это +5 звёзд. Множитель здесь определить нельзя.
-      <ul>
-        <li>Темп роста увеличился хотя бы вдвое.</li>
-        <li>За второй период проект прибавил хотя бы на 5 звёзд больше, чем за первый.</li>
-        <li>За второй период число звёзд выросло хотя бы на 1% или на 50 звёзд.</li>
-      </ul>
-      Чем больше множитель, тем выше место. При равенстве выше проект с большей прибавкой за второй период.
-    </details>
-  </>
+  if(mode==='spikes') return <>Сравниваем прирост за 7 дней с медианой за 8 предыдущих недель. ×3 означает, что проект прибавил втрое больше звёзд, чем обычно. Нужны хотя бы 20 новых звёзд и двукратный рост относительно медианы.</>
+  if(mode==='early') return <>Ищем небольшие проекты, которые прибавили хотя бы 5 звёзд за неделю и превысили свой прошлый недельный максимум. Если полных недель пока нет, достаточно первой прибавки.</>
+  return <>Выше проект с большей прибавкой за {period==='d1'?'сутки':names[period]}. При равенстве сравниваем общее число звёзд.{period!=='d1' && <p className="ir-rate-example">Знак ≈ означает оценку по архиву GitHub.</p>}</>
+}
+
+function Methodology(){
+  return <details className="ir-method">
+    <summary>Методология рейтингов</summary>
+    <h3>Какие проекты попадают в рейтинги</h3>
+    <p>Радар ищет на GitHub открытые инструменты для дизайна с ИИ. По описанию и документации он определяет, какую задачу решает проект. Полный список доступен во вкладке «Все проекты». В рейтингах остаются профильные инструменты. Если выбрать тему, радар заново определит десятку внутри неё.</p>
+    <h3>Лидеры роста</h3>
+    <p>Из числа звёзд в конце периода вычитаем число в начале. Выбираем до десяти проектов с наибольшей прибавкой за сутки, 7 или 30 дней. При равенстве выше проект, у которого сейчас больше звёзд.</p>
+    <h3>Всплески интереса</h3>
+    <p>Берём 7 дней перед датой замера. Сравниваем их с восемью полными неделями перед ними. Вместе это 9 полных недель. Сортируем восемь недельных прибавок и берём среднее двух центральных значений. Это медиана. Неделя без роста тоже учитывается.</p>
+    <p>Если обычно проект прибавлял 10 звёзд, а на этой неделе прибавил 40, прирост равен ×4. Показываем проекты, которые прибавили хотя бы 20 звёзд и превысили медиану минимум вдвое. При нулевой или отрицательной медиане множитель не считаем. Сначала сравниваем множители. При равенстве выше проект с большей прибавкой. Пунктир на графике показывает медиану.</p>
+    <h3>Ранние сигналы</h3>
+    <p>В начале недели у проекта было меньше 100 звёзд. За 7 дней он прибавил хотя бы 5 и превысил свой лучший недельный результат за предыдущие 8 недель. Если проект моложе, берём доступные полные недели. Когда сравнить пока не с чем, учитываем первую прибавку.</p>
+    <p>У проектов возрастом до 7 дней считаем прирост с даты создания и проверяем, что сейчас у них меньше 100 звёзд. Даже если вся прибавка пришлась на один день, проект остаётся в списке. Проекты из «Всплесков интереса» сюда повторно не попадают. Сначала сравниваем прибавку, затем общее число звёзд.</p>
+    <h3>Откуда берутся числа</h3>
+    <p>Историю каждого проекта загружаем один раз. Архив учитывает звёзды, сохранившиеся на дату выгрузки. Дальше используем разницу утренних замеров, включая снятые звёзды. Архивные значения приблизительны. За сутки сравниваем только реальные замеры. Если данных на границе недели нет, рейтинг по этому периоду пропускаем.</p>
+    <p>Возраст отсчитываем от создания репозитория. До 10 звёзд проект маленький, от 10 до 99 — средний, от 100 до 999 — заметный, от 1 000 — крупный. Форки показывают, сколько раз проект скопировали на GitHub. На место и масштаб они не влияют.</p>
+    <p>Звёзды показывают внимание к проекту. По ним нельзя узнать, сколько людей используют инструмент в работе.</p>
+  </details>
 }
 
 function Popover({ label, title, children }: {
@@ -255,21 +255,52 @@ function SizeGuide({limits}: {limits:Meta['limits']}) {
   </Popover>
 }
 
-const intervalText = {
-  d1:{recent:'за последние сутки', earlier:'за предыдущие сутки', need:'Чтобы сравнить двое суток, нужны три замера примерно в одно время — сегодня, вчера и позавчера.'},
-  d7:{recent:'за последние 7 дней', earlier:'за предыдущие 7 дней', need:'Нужны замеры за сегодня, 7 и 14 дней назад.'},
-  d30:{recent:'за последние 30 дней', earlier:'за предыдущие 30 дней', need:'Нужны замеры за сегодня, 30 и 60 дней назад.'},
-}
-
 function factor(value:number|null) {
   return value==null ? '—' : '×'+value.toLocaleString('ru-RU',{maximumFractionDigits:2})
 }
 
-function score(item: Item, period: Period, rising: boolean) {
-  return rising ? item.tempo?.score ?? null : item.windows[period].change
+function ageText(n:number) {
+  const unit = n%100>=11 && n%100<=14 ? 'дней' : n%10===1 ? 'день' : n%10>=2 && n%10<=4 ? 'дня' : 'дней'
+  return fmt(n)+' '+unit
 }
 
-function Project({ item, meta, period, rising, close }: { item: Item; meta: Meta; period: Period; rising:boolean; close: () => void }) {
+function WeeklyChart({item, date}:{item:Item; date:string}){
+  const values=item.interest?.weeks
+  const normal=item.interest?.normal
+  if(!values || normal==null || values.length!==9) return null
+  const max=Math.max(...values,1), min=Math.min(0,...values)
+  const percent=(x:number)=>100*(x-min)/(max-min)
+  return <tr className="ir-expanded"><td colSpan={7}>
+    <figure className="ir-chart">
+      <figcaption>Прирост звёзд по неделям</figcaption>
+      <div className="ir-plot">
+        <i className="ir-base" style={{bottom:percent(0)+'%'}}/>
+        <i className="ir-median" style={{bottom:percent(normal)+'%'}} aria-hidden="true"/>
+        {values.map((v,i)=>{
+          const day=new Date(Date.parse(date+'T00:00:00Z')-86400000*(1+(8-i)*7))
+          const label=day.toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'}).replace('.','')
+          return <div key={i} className="ir-week" aria-label={'Неделя по '+label+', '+signed(v)+' звёзд'}>
+            <b style={{bottom:percent(Math.max(0,v))+'%'}}>{signed(v)}</b>
+            <i style={{height:100*Math.abs(v)/(max-min)+'%',bottom:percent(Math.min(0,v))+'%'}}/>
+            <span>{label}</span>
+          </div>
+        })}
+      </div>
+    </figure>
+  </td></tr>
+}
+
+function InterestNote({item}:{item:Item}){
+  const point=item.interest
+  if(!point)return null
+  return <p className="ir-first">
+    {point.duration<7 && <>С момента создания прошло {ageText(point.duration)}. </>}
+    {point.peak==null?'Предыдущей полной недели пока нет.':'Предыдущий недельный максимум — '+signed(point.peak)+' ★.'}
+    {point.single_day && ' Вся прибавка пришлась на '+new Date(point.single_day+'T00:00:00Z').toLocaleDateString('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'})+'.'}
+  </p>
+}
+
+function Project({ item, meta, period, mode, close }: { item: Item; meta: Meta; period: Period; mode:Mode; close: () => void }) {
   const direct = item.publications.filter(post => post.kind === 'project' && safeLink(post.url))
   const isYouTube = (link: string) => /^https:\/\/(?:(?:www\.)?youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)[\w-]{11}(?:[?&].*)?$/.test(link)
   const watch = direct.find(post => isYouTube(post.url))?.url ?? item.watchVideo
@@ -281,8 +312,9 @@ function Project({ item, meta, period, rising, close }: { item: Item; meta: Meta
     <div className="ir-flex"><h3>{item.repo.split('/').pop()}</h3>
       <button type="button" aria-label="Закрыть карточку" onClick={close}><X size={18} /></button></div>
     <div className="ir-metrics"><Star size={16} fill="currentColor"/><strong>{fmt(item.stars)}</strong>
-      {rising ? <span className="ir-green">Ускорение {factor(score(item,period,true))}{estimate(item,period,true)}</span> : change(item,period)}
+      {item.interest ? <span className="ir-green">{signed(item.interest.now)}{mode==='spikes' && ' · '+factor(item.interest.B)}</span> : change(item,period)}
     </div>
+    {mode==='early' && <InterestNote item={item}/>}
     {item.measured !== meta.as_of && <small>Последний замер {item.measured.split('-').reverse().join('.')}</small>}
     <p>{item.summaryRu || item.text}</p>
     {item.benefit && <><h4>Польза для УД</h4><p>{item.benefit}</p></>}
@@ -303,9 +335,9 @@ function Project({ item, meta, period, rising, close }: { item: Item; meta: Meta
   </aside>
 }
 
-function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort, move, seeAll, compareWeek }:
+function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort, move, seeAll }:
   { meta: Meta; mode: Mode; stats: Stats; path: string; period: Period; tab: Tab; page: number; sort: string
-    toggleSort: (key: string) => void; move: (page: number) => void; seeAll: () => void; compareWeek: () => void }) {
+    toggleSort: (key: string) => void; move: (page: number) => void; seeAll: () => void }) {
   const [data, setData] = useState<Page>()
   const [failed, setFailed] = useState(false)
   const [index, select] = useState(() => tab !== 'top' || window.matchMedia('(max-width: 1150px)').matches ? -1 : 0)
@@ -337,8 +369,8 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
   const items = top && sort === '-rank' ? [...data.items].reverse() : data.items
   const selected = items[index]
   const pages = Math.ceil(data.total / pageSize)
-  const special = top && mode === 'rising'
-  const maximum = Math.max(1, ...data.items.map(item => score(item,period,special) ?? 0))
+  const spikes=top && mode==='spikes', early=top && mode==='early'
+  const maximum = Math.max(1, ...data.items.map(item => item.windows[period].change ?? 0))
   const column = (key: string, label: string) => {
     const active = sort.replace(/^-/, '') === key
     const direction = active ? (sort.startsWith('-') ? 'ascending' : 'descending') : 'none'
@@ -356,42 +388,45 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
   if (!data.items.length) return <div className="ir-empty" role="status">
     <ChartNoAxesCombined size={25}/>
     <h3>{!top ? 'Проектов не найдено' : !stats.eligible ? 'Пока нет проектов для рейтинга'
-      : special ? data.compared ? 'Пока никто не прошёл отбор' : 'Пока не можем сравнить темпы роста'
-      : stats.compared ? 'Пока нет проектов с ростом' : 'Пока мало замеров'}</h3>
-    <p>{!top ? 'Попробуйте другое название или имя автора.' : !stats.eligible ? 'В этой теме пока нет проектов, которые подходят для рейтинга.' : special && !data.compared ?
-      intervalText[period].need + ' За первый период проект должен вырасти с ненулевой базы.' : !special && !stats.compared ?
-      'Для рейтинга нужны два сопоставимых замера за выбранный срок.' : 'За этот период ни один проект не прошёл отбор.'}</p>
-    {special && period==='d1' && !!stats.eligible
-      ? <button className="ir-green" type="button" onClick={compareWeek}>Сравнить две недели →</button>
-      : top && <button className="ir-green" type="button" onClick={seeAll}>Открыть проекты →</button>}
+      : spikes ? data.compared ? 'За неделю всплесков нет' : 'Пока нет базы для сравнения'
+      : early ? 'За неделю ранних сигналов нет' : stats.compared ? 'Пока нет проектов с ростом' : 'Пока мало замеров'}</h3>
+    <p>{!top ? 'Попробуйте другое название или имя автора.' : spikes && !data.compared ?
+      'Для расчёта нужна неделя роста и восемь полных недель с положительной медианой перед ней.' :
+      'Другие инструменты можно посмотреть в общем списке.'}</p>
+    {top && <button className="ir-green" type="button" onClick={seeAll}>Открыть проекты →</button>}
   </div>
   return <div className={'ir-layout' + (selected ? ' ir-show' : '')}>
     <div className="ir-sheet"><div className="ir-scroll">
-      <table className={top ? 'ir-top' : 'ir-projects'}>
-        <thead><tr>{column('repo', 'Проект')}{top && column('rank', special ? 'Ускорение' : 'Прирост')}
-          {column('stars','Звёзды')}{column('forks','Форки')}
+      <table className={top ? 'ir-top ir-'+mode : 'ir-projects'}>
+        <thead><tr>{column('repo', 'Проект')}{top && column('rank',early?'За 7 дней':'Прирост')}
+          {spikes && <>{column('now','За 7 дней')}{column('normal','Медиана')}</>}
+          {column('stars',spikes || early ? 'Всего':'Звёзды')}{early ? column('age','Возраст проекта') : column('forks','Форки')}
           {!top && <>{column('d1',names.d1)}{column('d7',names.d7)}{column('d30',names.d30)}</>}
           {column('scale','Масштаб')}</tr></thead>
         <tbody>{items.map((item,i) => {
           const [owner,name] = item.repo.split('/')
-          const gain = score(item,period,special)
-          return <tr key={item.id} data-id={item.id} className={selected?.id === item.id ? 'ir-selected' : ''}
+          const point=item.interest
+          const gain=point?.now ?? item.windows[period].change
+          return <Fragment key={item.id}><tr data-id={item.id} className={selected?.id === item.id ? 'ir-selected' : ''}
             onClick={event=>{trigger.current=event.currentTarget.querySelector('.ir-project'); select(i===index ? -1 : i)}}>
             <td><div className="ir-identity">
               <button type="button" className="ir-project" title={item.repo} aria-expanded={selected?.id===item.id}>
                 {top && item.place!=null && <Place rank={item.place}/>}
                 <span className="ir-name">{name}<small>{owner}</small></span>
               </button>
-              {item.steady && item.previous!=null && item.windows.d7.change!=null && <GrowthBadge project={item}/>}
+              {!spikes && !early && item.steady && item.previous!=null && item.windows.d7.change!=null && <GrowthBadge project={item}/>}
             </div></td>
             {top && <td><div className="ir-gain">
-              <span className="ir-green">{special ? factor(gain) : signed(gain)}{estimate(item,period,special)}</span>
-              {!special && gain!=null && gain>0 && <i aria-hidden style={{ width: Math.max(3,68*gain/maximum) }}/>}
+              <span className="ir-green">{spikes ? factor(point?.B ?? null) : signed(gain)}{!point && estimate(item,period)}</span>
+              {!spikes && !early && gain!=null && gain>0 && <i aria-hidden style={{ width: Math.max(3,68*gain/maximum) }}/>}
             </div></td>}
-            <td>{fmt(item.stars)}</td><td>{fmt(item.forks)}</td>
+            {spikes && <><td className="ir-green">{signed(gain)}</td><td>{signed(point?.normal ?? null)}</td></>}
+            <td>{fmt(item.stars)}</td><td>{early && point ? ageText(point.age) : fmt(item.forks)}</td>
             {!top && <><td>{change(item,'d1')}</td><td>{change(item,'d7')}</td><td>{change(item,'d30')}</td></>}
             <td className="ir-size">{sizes[item.scale ?? ''] ?? '—'}</td>
           </tr>
+          {spikes && selected?.id===item.id && <WeeklyChart item={item} date={data.as_of}/>}
+          </Fragment>
         })}</tbody>
       </table>
     </div>
@@ -412,7 +447,7 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
     </div>}</div>
     {selected && <>
       <button className="ir-scrim" type="button" aria-label="К списку" onClick={close}/>
-      <Project key={selected.id} item={selected} meta={meta} period={period} rising={special} close={close}/>
+      <Project key={selected.id} item={selected} meta={meta} period={period} mode={top?mode:'absolute'} close={close}/>
     </>}
   </div>
 }
@@ -432,11 +467,11 @@ function Catalog({meta,topics}:CatalogData) {
   const [quote,pick]=useState(0)
   const quotes=[...new Set([...meta.items,...(meta.archive ?? [])].map(x=>x.textRu?.trim()).filter(text=>text && !text.includes('микротранзакции')))]
   const entry=quotes[quote]
-  const special=mode==='rising' && tab==='top'
+  const special=mode!=='absolute' && tab==='top'
   const stats=(topic?.periods ?? meta.periods)[period]
   const ordered=[...topics].sort((a,b)=>(topicSort==='count' && b.count-a.count) || a.name.localeCompare(b.name,'ru'))
   const params=new URLSearchParams()
-  if(tab==='top') params.set('period',special?'rising_'+period:period)
+  if(tab==='top') params.set('period',special?mode:period)
   else {
     params.set('size',String(pageSize))
     params.set('page',String(page))
@@ -493,9 +528,9 @@ function Catalog({meta,topics}:CatalogData) {
           <RankingHelp mode={mode} period={period}/>
         </Popover>
       </div>
-      <div className="ir-periods"><div>{(Object.keys(names) as Period[]).map(k=>
+      {!special && <div className="ir-periods"><div>{(Object.keys(names) as Period[]).map(k=>
         <button type="button" key={k} data-period={k} aria-pressed={period===k}
-          onClick={()=>{setPeriod(k);setSort('')}}>{names[k]}</button>)}</div></div>
+          onClick={()=>{setPeriod(k);setSort('')}}>{names[k]}</button>)}</div></div>}
     </div>}
     {tab==='projects' && <div className="ir-tools ir-find">
       <span>{projectCount(topic?.count ?? meta.total)}</span>
@@ -521,7 +556,8 @@ function Catalog({meta,topics}:CatalogData) {
       <Results mode={mode} key={path+(sort==='-rank'?'#reverse':'')} path={path} tab={tab} sort={sort} page={page} move={n=>{if(n!==page) {
         move(n); document.querySelector('.ir-tabs')?.scrollIntoView({block:'nearest'})
       }}} meta={meta} stats={stats} period={tab==='top'?period:cardPeriod}
-        toggleSort={toggleSort} seeAll={()=>go('projects',topic)} compareWeek={()=>{setPeriod('d7'); setSort('')}}/>}
+        toggleSort={toggleSort} seeAll={()=>go('projects',topic)} />}
+    <Methodology/>
   </div>
 }
 

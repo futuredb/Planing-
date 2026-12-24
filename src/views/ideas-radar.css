@@ -203,3 +203,37 @@
 .ir-popup .ir-rate-example{font:inherit;color:inherit;margin:9px 0 0}
 
 .ir-approx { margin-inline-start: 4px; color: var(--muted, #67676b); font-size: .84em; font-weight: 500; cursor: help }
+
+/* Weekly interest uses the same project drawer and table as the growth leaders. */
+.ir-catalog .ir-spikes { min-width:680px }
+.ir-catalog .ir-spikes th:first-child { width:29% }
+.ir-catalog .ir-spikes :is(th,td):not(:first-child) { padding-inline:8px }
+.ir-catalog .ir-spikes .ir-name { max-width:clamp(118px,10vw,186px) }
+.ir-catalog .ir-expanded { cursor:default; background:var(--surface) }
+.ir-catalog .ir-expanded:hover { background:var(--surface) }
+.ir-catalog .ir-expanded td { padding:18px 21px 22px; height:auto; text-align:left }
+.ir-chart { margin:0 }
+.ir-chart figcaption { font-size:15px; font-weight:650 }
+.ir-plot { height:158px; margin:41px 0 28px; display:flex; position:relative;
+  background:repeating-linear-gradient(to top, var(--line) 0 1px,transparent 1px 33.333%) }
+.ir-base,.ir-median { position:absolute; left:0; right:0; border-bottom:1px solid var(--line) }
+.ir-median { border-bottom:1.5px dashed var(--ir-green); opacity:.8; z-index:1 }
+.ir-week { flex:1; position:relative; display:flex; justify-content:center; font-size:12px }
+.ir-week i { position:absolute; width:56%; background:light-dark(#cad7cf,#4b6154); border-radius:5px 5px 0 0 }
+.ir-week b { position:absolute; margin-bottom:5px; background:var(--surface); padding:0 4px; border-radius:4px; z-index:2 }
+.ir-week span { position:absolute; top:calc(100% + 10px); color:var(--muted); font-size:11px }
+.ir-week:last-child i { background:var(--ir-green) }
+.ir-week:last-child :is(span,b) { color:var(--ir-green); font-weight:670 }
+.ir-method { max-width:720px; margin:22px 0 8px; color:var(--muted-strong); line-height:1.65 }
+.ir-method summary { cursor:pointer; color:var(--ir-green); font-weight:550; font-size:13px }
+.ir-method summary:hover { text-decoration:underline; text-underline-offset:4px }
+.ir-catalog .ir-method h3 { margin:22px 0 5px; font-size:16px; color:var(--ink) }
+.ir-method p { margin:6px 0 10px }
+.ir-first { border-left:2px solid var(--ir-green); padding-left:12px; font-size:13px }
+@media (max-width:760px) {
+  .ir-modes { align-items:flex-start; width:100% }
+  .ir-ratings { display:grid; grid-template-columns:1fr; flex:1 }
+  .ir-catalog .ir-ratings button { justify-content:flex-start; padding:8px 12px }
+  .ir-catalog .ir-ratings svg { display:block; width:17px; height:17px }
+  .ir-catalog .ir-early { min-width:560px }
+}

@@ -23,6 +23,7 @@ type Mode = keyof typeof modes
 type Reply = Link & { text: string; textRu?: string }
 type Meta = {
   archive?: Reply[]
+  interestCandidates?: boolean
   limits?: { n:number; medium?:number; popular?:number; large?:number }
   as_of: string; title: string; total: number; default: Period
   items: Reply[]; logos: Record<string, string>; periods: Record<Period, Stats>
@@ -32,6 +33,7 @@ type Item = {
   id: string; place: number | null; repo: string; url: string; stars: number | null; forks: number | null
   measured: string; bridge?: boolean; scale: string | null; motion: string | null; previous: number | null; age: number | null; steady: boolean
   level: string; trend: string; at: string; text: string; benefit: string
+  provisional?: boolean; target?: number
   review?:string|null; subjects?:string[]; reason?:string|null
   summaryRu?: string | null
   watchVideo?: string | null
@@ -154,35 +156,56 @@ function SortMark({direction}:{direction:'ascending'|'descending'|'none'}){
      <path d="M4 5h5M4 8.5h3M4 12h1M12 4.4v9.2M9.3 11l2.7 2.8 2.7-2.8"/>
    </svg>
 }
-function Place({rank}:{rank:number}){
- return <span className="ir-place" data-place={rank}>{rank<=3&&<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
+function Place({rank,provisional}:{rank:number;provisional?:boolean}){
+ return <span className="ir-place" data-place={rank}>{!provisional&&rank<=3&&<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
   <path d="M12 1.2 15 3l3.6.4 1.4 3.4 2.3 2.7-.8 3.5.1 3.5-3.1 1.9-2.2 2.9-3.6-.3-3.4 1-2.6-2.6-3.2-1.5-.3-3.6-1.5-3.2 2-3.1 1-3.4 3.5-1z" strokeLinejoin="round"/>
  </svg>}{rank}</span>
 }
 const pageSize = 12
-function RankingHelp({mode, period}: {mode: Mode; period: Period}) {
-  if(mode==='spikes') return <>Сравниваем прирост за 7 дней с медианой за 8 предыдущих недель. ×3 означает, что проект прибавил втрое больше звёзд, чем обычно. Нужны хотя бы 20 новых звёзд и двукратный рост относительно медианы.</>
-  if(mode==='early') return <>Ищем небольшие проекты, которые прибавили хотя бы 5 звёзд за неделю и превысили свой прошлый недельный максимум. Если полных недель пока нет, достаточно первой прибавки.</>
-  return <>Выше проект с большей прибавкой за {period==='d1'?'сутки':names[period]}. При равенстве сравниваем общее число звёзд.{period!=='d1' && <p className="ir-rate-example">Знак ≈ означает оценку по архиву GitHub.</p>}</>
+function RankingHelp({mode, period, candidates}: {mode: Mode; period: Period; candidates: boolean}) {
+  const note = candidates && <> Строки с пометкой «Кандидат» пока не прошли этот отбор.</>
+  if(mode==='spikes') return <>За неделю проект набрал от 20 звёзд и как минимум вдвое больше обычного. За обычную неделю берём медиану восьми предыдущих недель.{note}</>
+  if(mode==='early') return <>У небольшого проекта новый недельный рекорд или первые звёзды. Порог для сигнала — 5 новых звёзд.{note}</>
+  return <>Выше проекты, которые набрали больше звёзд за {period==='d1'?'сутки':names[period]}. При равном приросте сравниваем общее число звёзд.{period!=='d1' && <p className="ir-rate-example">Знак ≈ означает оценку по архиву GitHub.</p>}</>
 }
 
-function Methodology(){
+function Rule({title,children,example}:{title:string;children:ReactNode;example:ReactNode}){
+  return <section>
+    <div><h3>{title}</h3>{children}</div>
+    <div className="ir-example"><strong>Пример</strong><p>{example}</p></div>
+  </section>
+}
+
+function Methodology({candidates}:{candidates:boolean}){
   return <details className="ir-method">
-    <summary>Методология рейтингов</summary>
-    <h3>Какие проекты попадают в рейтинги</h3>
-    <p>Радар ищет на GitHub открытые инструменты для дизайна с ИИ. По описанию и документации он определяет, какую задачу решает проект. Полный список доступен во вкладке «Все проекты». В рейтингах остаются профильные инструменты. Если выбрать тему, радар заново определит десятку внутри неё.</p>
-    <h3>Лидеры роста</h3>
-    <p>Из числа звёзд в конце периода вычитаем число в начале. Выбираем до десяти проектов с наибольшей прибавкой за сутки, 7 или 30 дней. При равенстве выше проект, у которого сейчас больше звёзд.</p>
-    <h3>Всплески интереса</h3>
-    <p>Берём 7 дней перед датой замера. Сравниваем их с восемью полными неделями перед ними. Вместе это 9 полных недель. Сортируем восемь недельных прибавок и берём среднее двух центральных значений. Это медиана. Неделя без роста тоже учитывается.</p>
-    <p>Если обычно проект прибавлял 10 звёзд, а на этой неделе прибавил 40, прирост равен ×4. Показываем проекты, которые прибавили хотя бы 20 звёзд и превысили медиану минимум вдвое. При нулевой или отрицательной медиане множитель не считаем. Сначала сравниваем множители. При равенстве выше проект с большей прибавкой. Пунктир на графике показывает медиану.</p>
-    <h3>Ранние сигналы</h3>
-    <p>В начале недели у проекта было меньше 100 звёзд. За 7 дней он прибавил хотя бы 5 и превысил свой лучший недельный результат за предыдущие 8 недель. Если проект моложе, берём доступные полные недели. Когда сравнить пока не с чем, учитываем первую прибавку.</p>
-    <p>У проектов возрастом до 7 дней считаем прирост с даты создания и проверяем, что сейчас у них меньше 100 звёзд. Даже если вся прибавка пришлась на один день, проект остаётся в списке. Проекты из «Всплесков интереса» сюда повторно не попадают. Сначала сравниваем прибавку, затем общее число звёзд.</p>
-    <h3>Откуда берутся числа</h3>
-    <p>Историю каждого проекта загружаем один раз. Архив учитывает звёзды, сохранившиеся на дату выгрузки. Дальше используем разницу утренних замеров, включая снятые звёзды. Архивные значения приблизительны. За сутки сравниваем только реальные замеры. Если данных на границе недели нет, рейтинг по этому периоду пропускаем.</p>
-    <p>Возраст отсчитываем от создания репозитория. До 10 звёзд проект маленький, от 10 до 99 — средний, от 100 до 999 — заметный, от 1 000 — крупный. Форки показывают, сколько раз проект скопировали на GitHub. На место и масштаб они не влияют.</p>
-    <p>Звёзды показывают внимание к проекту. По ним нельзя узнать, сколько людей используют инструмент в работе.</p>
+    <summary>Методология рейтингов <ChevronRight size={16} aria-hidden/></summary>
+    <p className="ir-method-intro">Радар следит за открытыми ИИ-инструментами для дизайна на GitHub. Звёзды показывают, какие проекты привлекли внимание. Сколько людей пользуются инструментом, по звёздам узнать нельзя.</p>
+    <Rule title="Лидеры роста" example={<>Утром у open-design было 113 154 звезды, на следующее утро — 113 314. За сутки проект прибавил <b>160 звёзд</b>.</>}>
+      <p>Здесь видно, какие проекты набрали больше всего звёзд за сутки, 7 или 30 дней. Из числа звёзд в конце периода вычитаем число в начале. При равной прибавке выигрывает проект с большим числом звёзд.</p>
+    </Rule>
+    <Rule title="Всплески интереса" example={<>Обычно CanvasAnvil набирал 32 звезды за неделю. За последние 7 дней он получил 302. Делим 302 на 32 и получаем <b>×9,44</b>. У op-studio прибавка больше (+340), но рост относительно его обычной недели меньше (×2,97). Поэтому CanvasAnvil выше.</>}>
+      <p>Здесь видно, насколько быстрее обычного проект набирает звёзды. Делим прибавку за последние 7 дней на обычную недельную прибавку проекта. Для всплеска нужно набрать хотя бы 20 звёзд и как минимум вдвое превысить обычный результат.</p>
+      <p>За ориентир берём восемь предыдущих полных недель. Располагаем прибавки от меньшей к большей и берём среднее между четвёртой и пятой. Это медиана, на графике её показывает пунктир. Недели с нулём учитываем. Если медиана не выше нуля или недель меньше восьми, множитель не считаем.</p>
+      <p>Выше проект с большим множителем. При равенстве сравниваем прибавку в звёздах.</p>
+    </Rule>
+    <Rule title="Ранние сигналы" example={<>У figma-mcp-compact за шесть полных недель не появилось ни одной звезды. За следующую неделю проект получил <b>+27</b>. Все звёзды пришлись на один день. Радар заметил старт, а сохранится ли интерес, покажут следующие замеры.</>}>
+      <p>Здесь видны первые успехи небольших проектов. В начале недели у проекта должно быть меньше 100 звёзд. За неделю он должен прибавить хотя бы 5 и превысить свой лучший результат за восемь предыдущих недель.</p>
+      <p>У молодых проектов сравниваем все доступные полные недели, максимум восемь. Если их ещё нет, достаточно первой прибавки. Проектам до семи дней считаем рост с даты создания и проверяем, что у них всё ещё меньше 100 звёзд.</p>
+      <p>Сначала сравниваем прибавку, затем общее число звёзд. Проекты из «Всплесков интереса» здесь не повторяются.</p>
+    </Rule>
+    {candidates && <Rule title="Как читать пометку «Кандидат»" example={<>У presentation-ai обычный недельный прирост составляет 4,5 звезды. За неделю проект прибавил 9. Это ровно <b>×2</b>, но для всплеска нужны хотя бы 20 новых звёзд.</>}>
+      <p>Сначала идут проекты, которые прошли отбор. Если их меньше десяти, оставшиеся места занимают кандидаты. Они пока не прошли порог.</p>
+      <p>Во «Всплесках» это проекты с ростом выше медианы. В «Ранних сигналах» — небольшие проекты, которые побили рекорд или получили первые звёзды, но набрали меньше пяти за неделю. Если подходящих проектов мало, список будет короче десяти.</p>
+    </Rule>}
+    <Rule title="Откуда берутся данные" example={<>Прирост open-design за сутки <b>+160</b> известен по двум замерам. Прирост за 7 дней <b>+877 ≈</b> рассчитан по архиву GitHub.</>}>
+      <p>Радар сверяет число звёзд каждое утро. Если люди сняли звёзды, это уменьшит прирост. За сутки сравниваем только реальные замеры.</p>
+      <p>При первом наблюдении радар загружает историю звёзд, которые остались у проекта на этот день. Знак ≈ отмечает оценку по архиву. Если период нельзя восстановить, в таблице будет прочерк.</p>
+    </Rule>
+    <Rule title="Масштаб проекта" example={<>У CanvasAnvil <b>1 240 звёзд</b>. Поэтому он относится к крупным проектам, сколько бы форков у него ни было.</>}>
+      <p>Масштаб зависит от общего числа звёзд. До 10 — маленький проект, от 10 до 99 — средний, от 100 до 999 — заметный, от 1 000 — крупный.</p>
+      <p>Форк — это отдельная копия проекта на GitHub. Число форков не влияет на место в рейтинге и на масштаб.</p>
+    </Rule>
+    <p>Примеры взяты из замера 24 декабря 2026 года. В разделе «Все проекты» виден весь каталог. В рейтингах участвуют только инструменты для дизайна. Когда выбираете тему, радар заново определяет лидеров внутри неё.</p>
   </details>
 }
 
@@ -334,7 +357,47 @@ function ProjectLink({ href, label, children, repo = false }: {
   </div>
 }
 
+// The table can start far below the toolbar. Limit the card to the part of
+// the viewport that is actually visible, including while the page scrolls.
+function useCardViewport(){
+  const ref = useRef<HTMLElement>(null)
+  useLayoutEffect(()=>{
+    const card=ref.current
+    const layout=card?.parentElement
+    if (!card || !layout) return
+    const sheet=layout.querySelector('.ir-sheet')
+    const bar=document.querySelector('.app-workspace .context-bar')
+    const desktop=window.matchMedia('(min-width: 1151px)')
+    const fit=()=>{
+      if(!desktop.matches) return
+      const inset=Math.ceil(bar?.getBoundingClientRect().bottom ?? 0)+12
+      const bounds=sheet?.getBoundingClientRect() ?? layout.getBoundingClientRect()
+      const top=Math.max(inset,Math.ceil(bounds.top))
+      // Keep the card below the toolbar while there are table rows to read.
+      // When the last rows leave the screen, let the whole panel leave with them.
+      const room=Math.max(150,window.innerHeight-top-14)
+      const height=Math.min(room,Math.max(360,Math.floor(bounds.bottom)-top-1))
+      card.style.setProperty('--ir-top',inset+'px')
+      card.style.setProperty('--ir-height',height+'px')
+    }
+    fit()
+    const observer=new ResizeObserver(fit)
+    if(bar) observer.observe(bar)
+    if(sheet) observer.observe(sheet)
+    if(layout.parentElement) observer.observe(layout.parentElement)
+    window.addEventListener('resize',fit)
+    window.addEventListener('scroll',fit,{passive:true})
+    return ()=>{
+      observer.disconnect()
+      window.removeEventListener('resize',fit)
+      window.removeEventListener('scroll',fit)
+    }
+  },[])
+  return ref
+}
+
 function Project({ item, meta, period, mode, close }: { item: Item; meta: Meta; period: Period; mode:Mode; close: () => void }) {
+  const card=useCardViewport()
   const repo = safeLink(item.url)
   const isYouTube = (link: string) => /^https:\/\/(?:(?:www\.)?youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)[\w-]{11}(?:[?&].*)?$/.test(link)
   const direct = new Map<string, Item['publications'][number]>()
@@ -345,14 +408,18 @@ function Project({ item, meta, period, mode, close }: { item: Item; meta: Meta; 
   const watch = [...direct.keys()].find(isYouTube) ?? safeLink(item.watchVideo ?? undefined)
   const materials = [...direct.values()].filter(post => !isYouTube(post.url))
   if (watch && isYouTube(watch)) {
-    materials.unshift({url:watch,title:'Смотреть на YouTube',source:'YouTube',format:'Видео',kind:'project'})
+    const title=direct.get(watch)?.title?.trim()
+    materials.unshift({url:watch,title:title && !/^((смотреть на )?youtube|видео|https?:\/\/.*)$/i.test(title) ? title : 'Видео о проекте',source:'YouTube',format:'Видео',kind:'project'})
   }
-  return <aside aria-label="Карточка проекта">
+  return <aside aria-label="Карточка проекта" tabIndex={0} ref={card}>
     <div className="ir-flex"><h3>{item.repo.split('/').pop()}</h3>
       <button type="button" aria-label="Закрыть карточку" onClick={close}><X size={18} /></button></div>
     <div className="ir-metrics"><Star size={16} fill="currentColor"/><strong>{fmt(item.stars)}</strong>
       {item.interest ? <span className="ir-green">{signed(item.interest.now)}{mode==='spikes' && ' · '+factor(item.interest.B)}</span> : change(item,period)}
     </div>
+    {item.provisional && item.interest && item.target != null && <p className="ir-first"><strong>Кандидат.</strong> {mode==='spikes'
+      ? 'Для всплеска'
+      : 'Для раннего сигнала'} нужно набрать за неделю хотя бы {fmt(item.target)} ★. Пока {signed(item.interest.now)} ★.</p>}
     {mode==='early' && <InterestNote item={item}/>}
     {item.measured !== meta.as_of && <small>Последний замер {item.measured.split('-').reverse().join('.')}</small>}
     <p>{item.summaryRu || item.text}</p>
@@ -366,7 +433,7 @@ function Project({ item, meta, period, mode, close }: { item: Item; meta: Meta; 
           {/^data:image\/(png|x-icon|webp);base64,/.test(logo)
             ? <img alt="" src={logo} width={22} height={22} />
             : <Icon aria-hidden="true" size={18} className="ir-material-icon" />}
-          <span>{post.title}{post.source !== 'YouTube' && <small>{post.format} · {post.source}</small>}</span>
+          <span>{post.title}<small>{post.source === 'YouTube' ? 'YouTube' : post.format+' · '+post.source}</small></span>
           <ArrowUpRight size={14} /></ProjectLink>
       })}
     </section>}
@@ -450,7 +517,7 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
             onClick={event=>{trigger.current=event.currentTarget.querySelector('.ir-project'); select(i===index ? -1 : i)}}>
             <td><div className="ir-identity">
               <button type="button" className="ir-project" title={item.repo} aria-expanded={selected?.id===item.id}>
-                {top && item.place!=null && <Place rank={item.place}/>}
+                {top && item.place!=null && <Place rank={item.place} provisional={item.provisional}/>}
                 <span className="ir-name">{name}<small>{owner}</small></span>
               </button>
               {!spikes && !early && item.steady && item.previous!=null && item.windows.d7.change!=null && <GrowthBadge project={item}/>}
@@ -458,7 +525,7 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
             {top && <td><div className="ir-gain">
               <span className="ir-green">{spikes ? factor(point?.B ?? null) : signed(gain)}{!point && estimate(item,period)}</span>
               {!spikes && !early && gain!=null && gain>0 && <i aria-hidden style={{ width: Math.max(3,68*gain/maximum) }}/>}
-            </div></td>}
+            </div>{item.provisional && <small className="ir-provisional" title="Проект пока не прошёл порог рейтинга">Кандидат</small>}</td>}
             {spikes && <><td className="ir-green">{signed(gain)}</td><td>{signed(point?.normal ?? null)}</td></>}
             <td>{fmt(item.stars)}</td><td>{early && point ? ageText(point.age) : fmt(item.forks)}</td>
             {!top && <><td>{change(item,'d1')}</td><td>{change(item,'d7')}</td><td>{change(item,'d30')}</td></>}
@@ -491,6 +558,15 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
   </div>
 }
 
+const nextQuoteKey='funban.radar.nextQuote'
+function firstQuote(count:number) {
+  if (count < 2) return 0
+  try {
+    const next=Number(sessionStorage.getItem(nextQuoteKey))
+    return Number.isInteger(next) && next>=0 && next<count ? next : 0
+  } catch { return 0 }
+}
+
 type CatalogData = { meta: Meta; topics: Topic[] }
 function Catalog({meta,topics}:CatalogData) {
   const [tab,setTab]=useState<Tab>('top')
@@ -503,14 +579,23 @@ function Catalog({meta,topics}:CatalogData) {
   const [search,setSearch]=useState(false)
   const [text,setText]=useState('')
   const [query,submit]=useState('')
-  const [quote,pick]=useState(0)
-  const quotes=[...new Set([...meta.items,...(meta.archive ?? [])].map(x=>x.textRu?.trim()).filter(text=>text && !text.includes('микротранзакции')))]
+  const quotes=[...new Set([...meta.items,...(meta.archive ?? [])].map(x=>x.textRu?.trim()).filter((text):text is string=>!!text))]
+  const [quote,pick]=useState(()=>firstQuote(quotes.length))
   const entry=quotes[quote]
+  useEffect(()=>{
+    if (quotes.length<2) return
+    try {
+      sessionStorage.setItem(nextQuoteKey,String((quote+1)%quotes.length))
+    } catch { /* The button still works when tab storage is disabled. */ }
+  },[quote,quotes.length])
   const special=mode!=='absolute' && tab==='top'
   const stats=(topic?.periods ?? meta.periods)[period]
   const ordered=[...topics].sort((a,b)=>(topicSort==='count' && b.count-a.count) || a.name.localeCompare(b.name,'ru'))
   const params=new URLSearchParams()
-  if(tab==='top') params.set('period',special?mode:period)
+  if(tab==='top') {
+    params.set('period',special?mode:period)
+    if(special && meta.interestCandidates) params.set('candidates','1')
+  }
   else {
     params.set('size',String(pageSize))
     params.set('page',String(page))
@@ -541,8 +626,8 @@ function Catalog({meta,topics}:CatalogData) {
       <time dateTime={meta.as_of}>{meta.as_of.split('-').reverse().join('.')}</time>
     </div>
     {entry && <div className="ir-reply">
-      {quotes.length>1 ? <button type="button" aria-label="Другой комментарий"
-        onClick={()=>pick((quote+1)%quotes.length)}><Dices size={18}/></button> : <Dices size={18}/>}
+      {quotes.length>1 ? <button type="button" aria-label="Другой комментарий" title="Другой комментарий"
+        onClick={()=>pick((quote+1)%quotes.length)}><Dices size={18}/></button> : null}
       <span lang="ru" aria-live="polite">{entry}</span>
     </div>}
     <div className="ir-tabs">{(Object.keys(tabNames) as Tab[]).map(k=>
@@ -564,7 +649,7 @@ function Catalog({meta,topics}:CatalogData) {
             </button>)}
         </div>
         <Popover label="Как считается рейтинг" title={modes[mode]}>
-          <RankingHelp mode={mode} period={period}/>
+          <RankingHelp mode={mode} period={period} candidates={!!meta.interestCandidates}/>
         </Popover>
       </div>
       {!special && <div className="ir-periods"><div>{(Object.keys(names) as Period[]).map(k=>
@@ -596,7 +681,7 @@ function Catalog({meta,topics}:CatalogData) {
         move(n); document.querySelector('.ir-tabs')?.scrollIntoView({block:'nearest'})
       }}} meta={meta} stats={stats} period={tab==='top'?period:cardPeriod}
         toggleSort={toggleSort} seeAll={()=>go('projects',topic)} />}
-    <Methodology/>
+    <Methodology candidates={!!meta.interestCandidates}/>
   </div>
 }
 

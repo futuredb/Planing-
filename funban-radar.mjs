@@ -24,18 +24,24 @@ export function radarReader({origin,token,request=fetch}) {
   }
 }
 
-// No access unless deployment explicitly lists the verified portal identity.
+// Called only after Funban authenticates the request through Team Portal.
+// Keep existing explicit lists as the default. Never infer membership from local board names.
+const portalId = value => typeof value === 'string' && /^portal:[A-Za-z0-9_-]{1,200}$/.test(value)
 export function configureRadar(env = process.env, request = fetch) {
   const allowed = new Set((env.FUNBAN_RADAR_ACTORS || '').split(',').map(s => s.trim()).filter(Boolean))
   let read
-  if (env.FUNBAN_RADAR_ENABLED === '1' && allowed.size) {
+  const audience = env.FUNBAN_RADAR_AUDIENCE || 'allowlist'
+  const guest = env.FUNBAN_RADAR_GUEST_ID
+  const members = audience === 'funban-members' && !allowed.size && portalId(guest)
+  const explicit = audience === 'allowlist' && allowed.size > 0
+  if (env.FUNBAN_RADAR_ENABLED === '1' && (members || explicit)) {
     try {
       read = radarReader({origin: env.FUNBAN_RADAR_ORIGIN, token: env.FUNBAN_RADAR_TOKEN, request})
     } catch {
       console.warn('Ideas Radar disabled. Check its server configuration.')
     }
   }
-  const available = actor => Boolean(read && actor?.id?.startsWith('portal:') && allowed.has(actor.id))
+  const available = actor => Boolean(read && portalId(actor?.id) && actor.id !== guest && (members || allowed.has(actor.id)))
   return {
     available,
     async handle(input) {

@@ -33,3 +33,24 @@ test('only forwards public read parameters and a dedicated server credential', a
     assert.deepEqual(await configureRadar(env,bad).handle(req),[503,{}])
   }
 })
+
+test('Funban membership uses the portal actor and excludes the configured guest', async () => {
+  const members = {...env, FUNBAN_RADAR_ACTORS:'', FUNBAN_RADAR_AUDIENCE:'funban-members', FUNBAN_RADAR_GUEST_ID:'portal:visitor'}
+  let calls = 0
+  const app = configureRadar(members, async () => { calls++; return Response.json({items:[]}) })
+  for (const id of ['portal:visitor', 'guest', 'portal:', 'portal:visitor ', 'portal:1/2', null]) {
+    assert.equal(app.available({id}), false)
+    assert.equal((await app.handle({...req,actor:{id},headers:{'x-funban-actor-id':'portal:reader'}}))[0],404)
+  }
+  assert.equal(calls,0)
+  for(const id of ['portal:reader','portal:another_user-12']) {
+    assert.equal(app.available({id}),true)
+    assert.equal((await app.handle({...req,actor:{id}}))[0],200)
+  }
+  assert.equal(calls,2)
+  for(const patch of [{FUNBAN_RADAR_GUEST_ID:''},{FUNBAN_RADAR_GUEST_ID:'visitor'},
+      {FUNBAN_RADAR_GUEST_ID:'portal:*'},{FUNBAN_RADAR_AUDIENCE:'invalid'},
+      {FUNBAN_RADAR_ENABLED:'0'},{FUNBAN_RADAR_ACTORS:'portal:reader'},{FUNBAN_RADAR_TOKEN:''}]) {
+    assert.equal(configureRadar({...members,...patch}).available(req.actor),false)
+  }
+})

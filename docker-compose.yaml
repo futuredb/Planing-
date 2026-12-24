@@ -11,6 +11,12 @@ services:
       HOST: 0.0.0.0
       PORT: "3000"
       FUNBAN_DATA: /data/state.json
+      FUNBAN_RADAR_ENABLED: ${FUNBAN_RADAR_ENABLED:-0}
+      FUNBAN_RADAR_ORIGIN: ${FUNBAN_RADAR_ORIGIN:-}
+      FUNBAN_RADAR_TOKEN: ${FUNBAN_RADAR_TOKEN:-}
+      FUNBAN_RADAR_ACTORS: ${FUNBAN_RADAR_ACTORS:-}
+      FUNBAN_RADAR_AUDIENCE: ${FUNBAN_RADAR_AUDIENCE:-allowlist}
+      FUNBAN_RADAR_GUEST_ID: ${FUNBAN_RADAR_GUEST_ID:-}
       FUNBAN_SNAPSHOT_BEFORE_MCP_03: "1"
       FUNBAN_MCP_TOKEN: ${FUNBAN_MCP_TOKEN:-}
       FUNBAN_PUBLIC_URL: ${FUNBAN_PUBLIC_URL:-https://funban.future-db.ru/}
@@ -42,6 +48,7 @@ services:
     networks:
       - coolify
       - ai-egress
+      - radar_read
     labels:
       # Coolify appends its own labels in list form during Raw Compose deployment.
       - coolify.resourceName=funban
@@ -58,6 +65,9 @@ volumes:
     name: pnszftirox5zl07husaegzgd-data
 
 networks:
+  radar_read:
+    external: true
+    name: ${RADAR_READ_NETWORK:-ideas-radar_catalog_read}
   coolify:
     external: true
   ai-egress:

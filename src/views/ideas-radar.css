@@ -55,6 +55,7 @@
 .ir-links { border-top:1px solid var(--line); padding:20px 0 8px }
 .ir-story { padding:12px 0; font-size:13px; font-weight:560 }
 .ir-story + .ir-story { border-top:1px solid var(--line) }
+.ir-story svg.ir-material-icon { margin-left:0; color:var(--ir-green) }
 .ir-story img { object-fit:contain; border-radius:5px }
 .ir-repo { display:block; margin-top:18px; border:1px solid var(--line); padding:10px; border-radius:10px; text-align:center }
 .ir-topics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:12px }
@@ -197,3 +198,5 @@
 
 .ir-catalog .ir-review{font-size:13px;line-height:1.5;color:var(--muted-strong);margin:0 0 14px}
 .ir-popup .ir-rate-example{font:inherit;color:inherit;margin:9px 0 0}
+
+.ir-approx { margin-inline-start: 4px; color: var(--muted, #67676b); font-size: .84em; font-weight: 500; cursor: help }

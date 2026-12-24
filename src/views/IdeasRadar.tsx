@@ -33,9 +33,10 @@ type Item = {
   level: string; trend: string; at: string; text: string; benefit: string
   review?:string|null; subjects?:string[]; reason?:string|null
   summaryRu?: string | null
-  tempo?: {score:number} | null
+  watchVideo?: string | null
+  tempo?: {score:number; estimated?:boolean} | null
   detail?: string; original?: boolean; documentation?: string
-  windows: Record<Period, { start: string | null; change: number | null }>
+  windows: Record<Period, { start: string | null; change: number | null; source?: "archive" | "combined"; young?:boolean }>
   publications: (Link & { source: string; format: string; kind: 'project' | 'topic' })[]
 }
 type Page = { measured?: number; compared?:number; eligible?:number; rising?:number; as_of: string; total: number; items: Item[] }
@@ -50,10 +51,16 @@ const safeLink = (value?: string) => {
 }
 const external = { target: '_blank', rel: 'noopener noreferrer' }
 const fmt = (n: number | null) => n == null ? '—' : n.toLocaleString('ru-RU',{useGrouping:'always'})
+function estimate(item: Item, period: Period, rising=false) {
+  const window = item.windows[period]
+  if (!(rising ? item.tempo?.estimated : window.source)) return null
+  const title = window.young ? 'По архиву GitHub с даты запуска проекта' : 'Оценка по архиву GitHub'
+  return <span className="ir-approx" title={title} aria-label={title}>≈</span>
+}
 function change(item: Item, k: Period) {
   const n = item.windows[k].change
   return <span className={n == null ? 'ir-muted' : n > 0 ? 'ir-green' : n < 0 ? 'ir-down' : ''}>
-    {n != null && n > 0 ? '+' : ''}{fmt(n)}
+    {n != null && n > 0 ? '+' : ''}{fmt(n)}{estimate(item,k)}
   </span>
 }
 async function get<T extends { items: unknown[] }>(path: string, signal: AbortSignal): Promise<T> {
@@ -150,8 +157,12 @@ function Place({rank}:{rank:number}){
 const pageSize = 12
 function RankingHelp({mode, period}: {mode: Mode; period: Period}) {
   const span = intervalText[period]
+  const source = period !== 'd1' && <p className="ir-rate-example">
+    ≈ — оценка по архиву GitHub. Архив учитывает только те звёзды, которые ещё не сняли на дату загрузки.
+    Для новых проектов считаем с даты создания. Как только у радара есть все замеры, показываем точный результат.
+  </p>
   if (mode === 'absolute') return <>
-    Выше тот, кто прибавил больше звёзд {span.recent}. При равном приросте выше проект, у которого сейчас больше звёзд.
+    Выше тот, кто прибавил больше звёзд {span.recent}. При равном приросте выше проект, у которого сейчас больше звёзд.{source}
   </>
   return <>
     Сравниваем, на сколько процентов выросло число звёзд {span.recent} и {span.earlier}.
@@ -161,9 +172,10 @@ function RankingHelp({mode, period}: {mode: Mode; period: Period}) {
       <div><dt>Было 110 ★, стало 132</dt><dd>+20%</dd></div>
     </dl>
     <p className="ir-rate-example">Каждый раз считаем процент от числа звёзд на старте. Делим 20% на 10% и получаем <strong>×2</strong>.</p>
+    {source}
     <details className="ir-original">
       <summary>Кто попадает в топ</summary>
-      Нужны три замера. Если на старте было 0 звёзд или за первый период звёзд не прибавилось, ускорение не считаем.
+      Нужны данные на три даты. Если на старте было 0 звёзд или за первый период звёзд не прибавилось, ускорение не считаем.
       <ul>
         <li>Темп роста увеличился хотя бы вдвое.</li>
         <li>За второй период проект прибавил хотя бы на 5 звёзд больше, чем за первый.</li>
@@ -258,34 +270,36 @@ function score(item: Item, period: Period, rising: boolean) {
 }
 
 function Project({ item, meta, period, rising, close }: { item: Item; meta: Meta; period: Period; rising:boolean; close: () => void }) {
+  const direct = item.publications.filter(post => post.kind === 'project' && safeLink(post.url))
+  const isYouTube = (link: string) => /^https:\/\/(?:(?:www\.)?youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)[\w-]{11}(?:[?&].*)?$/.test(link)
+  const watch = direct.find(post => isYouTube(post.url))?.url ?? item.watchVideo
+  const materials = direct.filter(post => !isYouTube(post.url))
+  if (watch && isYouTube(watch)) {
+    materials.unshift({url:watch,title:'Смотреть на YouTube',source:'YouTube',format:'Видео',kind:'project'})
+  }
   return <aside aria-label="Карточка проекта">
     <div className="ir-flex"><h3>{item.repo.split('/').pop()}</h3>
       <button type="button" aria-label="Закрыть карточку" onClick={close}><X size={18} /></button></div>
     <div className="ir-metrics"><Star size={16} fill="currentColor"/><strong>{fmt(item.stars)}</strong>
-      {rising ? <span className="ir-green">Ускорение {factor(score(item,period,true))}</span> : change(item,period)}
+      {rising ? <span className="ir-green">Ускорение {factor(score(item,period,true))}{estimate(item,period,true)}</span> : change(item,period)}
     </div>
     {item.measured !== meta.as_of && <small>Последний замер {item.measured.split('-').reverse().join('.')}</small>}
-    <p>{item.text}</p>
-    {item.review && item.text!==item.review && <p className="ir-review">{item.review}</p>}
-    {!!item.subjects?.length && <details className="ir-original"><summary>Темы проекта</summary>
-      <p>{item.subjects.join(' · ')}</p>{item.reason && <small>{item.reason}</small>}
-    </details>}
-    {item.detail && (item.original ? <>
-      {item.summaryRu && <p className="ir-ru"><b>Из описания автора</b><br />{item.summaryRu}</p>}
-      <details className="ir-original"><summary>Оригинал описания</summary><p dir="auto">{item.detail}</p></details>
-    </> : <p>{item.detail}</p>)}
-    {safeLink(item.documentation) && <a className="ir-green" href={safeLink(item.documentation)} {...external}>Как работает проект ↗</a>}
+    <p>{item.summaryRu || item.text}</p>
     {item.benefit && <><h4>Польза для УД</h4><p>{item.benefit}</p></>}
-    <h4 className="ir-links">Публикации по теме</h4>
-    {!item.publications.length && <small>Пока нет публикаций</small>}
-    {item.publications.slice(0, 3).map(post => {
-      const logo = meta.logos[post.source.split(' · ')[0]]
-      return safeLink(post.url) && <a key={post.url} className="ir-story" href={safeLink(post.url)} {...external}>
-        {/^data:image\/(png|x-icon|webp);base64,/.test(logo) && <img alt="" src={logo} width={22} height={22} />}
-        <span>{post.title}<small>{post.format} · {post.source}{post.kind === 'project' && ' · Ссылка на проект'}</small></span>
-        <ArrowUpRight size={14} /></a>
-    })}
-    <a className="ir-repo" href={safeLink(item.url)} {...external}>Открыть на GitHub ↗</a>
+    {materials.length > 0 && <section aria-label="Материалы проекта">
+      <h4 className="ir-links">Материалы проекта</h4>
+      {materials.slice(0,3).map(post => {
+        const logo = meta.logos[post.source.split(' · ')[0]] ?? (post.source === 'YouTube' ? meta.logos['YouTube Shorts'] : undefined)
+        const Icon = post.format === 'Видео' ? Film : post.format === 'Пример' ? PanelsTopLeft : BookOpen
+        return <a key={post.url} className="ir-story" href={safeLink(post.url)} {...external}>
+          {/^data:image\/(png|x-icon|webp);base64,/.test(logo)
+            ? <img alt="" src={logo} width={22} height={22} />
+            : <Icon aria-hidden="true" size={18} className="ir-material-icon" />}
+          <span>{post.title}{post.source !== 'YouTube' && <small>{post.format} · {post.source}</small>}</span>
+          <ArrowUpRight size={14} /></a>
+      })}
+    </section>}
+    {item.url && <a className="ir-repo" href={safeLink(item.url)} {...external}>Открыть на GitHub ↗</a>}
   </aside>
 }
 
@@ -369,7 +383,7 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
               {item.steady && item.previous!=null && item.windows.d7.change!=null && <GrowthBadge project={item}/>}
             </div></td>
             {top && <td><div className="ir-gain">
-              <span className="ir-green">{special ? factor(gain) : signed(gain)}</span>
+              <span className="ir-green">{special ? factor(gain) : signed(gain)}{estimate(item,period,special)}</span>
               {!special && gain!=null && gain>0 && <i aria-hidden style={{ width: Math.max(3,68*gain/maximum) }}/>}
             </div></td>}
             <td>{fmt(item.stars)}</td><td>{fmt(item.forks)}</td>

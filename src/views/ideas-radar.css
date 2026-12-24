@@ -84,26 +84,29 @@
 .ir-catalog .ir-version{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 .ir-reply svg{color:var(--ir-green)}
 .ir-catalog .ir-tabs button{font-size:14px}
-.ir-tools,.ir-modes,.ir-heading,.ir-identity,.ir-gain,.ir-picker button,.ir-guide button,.ir-heading .ir-sort,.ir-search,.ir-find button{display:flex;align-items:center}
+.ir-tools,.ir-modes,.ir-heading,.ir-identity,.ir-gain,.ir-ratings,.ir-ratings button,.ir-guide button,.ir-heading .ir-sort,.ir-search,.ir-find button{display:flex;align-items:center}
 .ir-tools{margin-bottom:16px;gap:12px;justify-content:space-between;min-height:36px;flex-wrap:wrap}
 .ir-tools .ir-periods{margin:0}
 .ir-periods button{font-size:13px}
 .ir-tools .ir-periods div{display:flex;gap:2px}
 .ir-modes{gap:6px;font-size:13px}
-.ir-catalog .ir-picker>button,.ir-search{border:1px solid var(--line);background:var(--surface);padding:7px 11px;border-radius:9px;gap:8px;box-shadow:0 1px 2px #0001;font-weight:580}
-.ir-picker>button svg:last-child{color:var(--muted);margin-left:4px}
-.ir-catalog .ir-picker>button[aria-expanded=true],.ir-search:focus-within{border-color:var(--ir-green)}
+.ir-search{border:1px solid var(--line);background:var(--surface);padding:7px 11px;border-radius:9px;gap:8px;box-shadow:0 1px 2px #0001;font-weight:580}
+.ir-ratings{flex-wrap:wrap;gap:3px;border-radius:11px;background:var(--surface-strong);padding:3px}
+.ir-catalog .ir-ratings button{gap:6px;padding:6px 10px;border-radius:8px;font-weight:550;color:var(--muted)}
+.ir-catalog .ir-ratings button:hover{color:var(--ink)}
+.ir-catalog .ir-ratings button[aria-pressed=true]{background:var(--surface);color:var(--ir-green);box-shadow:0 1px 3px #0001}
+@media(max-width:560px){
+ .ir-catalog .ir-ratings button{padding:6px 7px;font-size:12px}
+ .ir-catalog .ir-ratings svg{display:none}
+ .ir-modes{gap:1px}
+}
+.ir-search:focus-within{border-color:var(--ir-green)}
 .ir-catalog .ir-guide button,.ir-find button{padding:6px;color:var(--muted);border-radius:6px}
 .ir-guide button:hover,.ir-find button:hover,.ir-pages button:not(:disabled):hover{background:var(--hover-fill)}
 .ir-popup{position:fixed;z-index:65;box-shadow:0 10px 38px #2023291a,0 2px 8px #2325280a;border-radius:13px;background:var(--surface);border:1px solid var(--line);width:min(300px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;white-space:normal;line-height:1.5;font-size:13px;text-align:left;color:var(--ink);font-weight:430;padding:14px 16px}
 .ir-popup .ir-flex{margin-bottom:7px}
 .ir-popup dl{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;margin:11px 0 0}
 .ir-popup dd{margin:0;text-align:right}
-.ir-picker .ir-popup{padding:6px;width:min(238px,calc(100vw - 24px))}
-.ir-picker .ir-popup button{padding:10px;width:100%;border-radius:8px;gap:10px;font-weight:540}
-.ir-picker .ir-popup button:hover{background:var(--hover-fill)}
-.ir-picker .ir-popup button[aria-pressed=true]{background:color-mix(in srgb,var(--ir-green) 10%,var(--surface));color:var(--ir-green)}
-.ir-picker .ir-popup svg:nth-of-type(2){margin-left:auto}
 .ir-heading{justify-content:flex-end;gap:2px}
 .ir-catalog th:first-child .ir-heading,.ir-top th:nth-child(2) .ir-heading{justify-content:flex-start}
 .ir-heading .ir-sort{gap:4px;min-height:38px;position:relative}

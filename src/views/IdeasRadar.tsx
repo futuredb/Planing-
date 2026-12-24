@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp,
-  Check, Dices, GitFork, Star, Search, X, type LucideIcon, ChartNoAxesCombined,
+import { ArrowUpRight, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp,
+  Dices, GitFork, Star, Search, X, type LucideIcon, ChartNoAxesCombined,
   PanelsTopLeft, LayoutTemplate, MousePointer2, CodeXml, Globe, ScanLine, Blocks, SwatchBook, Bot, WandSparkles,
   ListChecks, Accessibility, MessagesSquare, TextCursorInput, PenTool, Palette, LayoutDashboard, Presentation, Image, Clapperboard, Camera, Workflow, Film, ScanEye, Plug, Layers, Send, GalleryHorizontalEnd, Type, Megaphone, Paintbrush, BookOpen,
 } from 'lucide-react'
@@ -175,7 +175,7 @@ function RankingHelp({mode, period}: {mode: Mode; period: Period}) {
     {source}
     <details className="ir-original">
       <summary>Кто попадает в топ</summary>
-      Нужны данные на три даты. Если на старте было 0 звёзд или за первый период звёзд не прибавилось, ускорение не считаем.
+      Нужны три замера через равные промежутки времени. Если на старте было 0 звёзд или за первый период звёзд не прибавилось, ускорение не считаем. Рост с нуля до пяти — это +5 звёзд. Множитель здесь определить нельзя.
       <ul>
         <li>Темп роста увеличился хотя бы вдвое.</li>
         <li>За второй период проект прибавил хотя бы на 5 звёзд больше, чем за первый.</li>
@@ -186,8 +186,8 @@ function RankingHelp({mode, period}: {mode: Mode; period: Period}) {
   </>
 }
 
-function Popover({ label, title, icon, children }: {
-  label: string; title: string; icon?: ReactNode; children: ReactNode | ((close: () => void) => ReactNode)
+function Popover({ label, title, children }: {
+  label: string; title: string; children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null)
@@ -205,7 +205,7 @@ function Popover({ label, title, icon, children }: {
     function place() {
       const el = box.current, rect = anchor.current?.getBoundingClientRect()
       if (!el || !rect) return
-      const x = rect.left - (icon ? 0 : el.offsetWidth/2)
+      const x = rect.left + rect.width/2 - el.offsetWidth/2
       const y = rect.bottom + 8 + el.offsetHeight > innerHeight && rect.top > el.offsetHeight + 10
         ? rect.top - el.offsetHeight - 8 : rect.bottom + 8
       el.style.left = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, x)) + 'px'
@@ -227,13 +227,13 @@ function Popover({ label, title, icon, children }: {
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
-  }, [open, icon])
-  return <div className={icon ? 'ir-picker' : 'ir-guide'}>
+  }, [open])
+  return <div className="ir-guide">
     <button type="button" ref={anchor} aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined}
-      onClick={()=>setOpen(!open)}>{icon ? <>{icon}{title}<ChevronDown size={15}/></> : <CircleHelp size={15}/>}</button>
+      onClick={()=>setOpen(!open)}><CircleHelp size={15}/></button>
     {open && <div className="ir-popup" ref={box} id={id} role="dialog" aria-label={title}>
-      {!icon && <div className="ir-flex"><strong>{title}</strong><button type="button" onClick={close} aria-label="Закрыть подсказку"><X size={15}/></button></div>}
-      {typeof children === 'function' ? children(close) : children}
+      <div className="ir-flex"><strong>{title}</strong><button type="button" onClick={close} aria-label="Закрыть подсказку"><X size={15}/></button></div>
+      {children}
     </div>}
   </div>
 }
@@ -256,7 +256,7 @@ function SizeGuide({limits}: {limits:Meta['limits']}) {
 }
 
 const intervalText = {
-  d1:{recent:'за последние сутки', earlier:'за предыдущие сутки', need:'Нужны замеры за сегодня, вчера и позавчера.'},
+  d1:{recent:'за последние сутки', earlier:'за предыдущие сутки', need:'Чтобы сравнить двое суток, нужны три замера примерно в одно время — сегодня, вчера и позавчера.'},
   d7:{recent:'за последние 7 дней', earlier:'за предыдущие 7 дней', need:'Нужны замеры за сегодня, 7 и 14 дней назад.'},
   d30:{recent:'за последние 30 дней', earlier:'за предыдущие 30 дней', need:'Нужны замеры за сегодня, 30 и 60 дней назад.'},
 }
@@ -303,9 +303,9 @@ function Project({ item, meta, period, rising, close }: { item: Item; meta: Meta
   </aside>
 }
 
-function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort, move, seeAll }:
+function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort, move, seeAll, compareWeek }:
   { meta: Meta; mode: Mode; stats: Stats; path: string; period: Period; tab: Tab; page: number; sort: string
-    toggleSort: (key: string) => void; move: (page: number) => void; seeAll: () => void }) {
+    toggleSort: (key: string) => void; move: (page: number) => void; seeAll: () => void; compareWeek: () => void }) {
   const [data, setData] = useState<Page>()
   const [failed, setFailed] = useState(false)
   const [index, select] = useState(() => tab !== 'top' || window.matchMedia('(max-width: 1150px)').matches ? -1 : 0)
@@ -333,7 +333,7 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
   if (failed) return <p role="alert">Данные изменились или недоступны. Обновите раздел.</p>
   if (!data) return <p role="status">Загружаем проекты…</p>
   const top = tab === 'top'
-  // Weekly rankings come ordered by the API. Reverse only those ten, retaining place.
+  // Rankings come ordered by the API. Reverse only those ten, retaining place.
   const items = top && sort === '-rank' ? [...data.items].reverse() : data.items
   const selected = items[index]
   const pages = Math.ceil(data.total / pageSize)
@@ -359,9 +359,11 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
       : special ? data.compared ? 'Пока никто не прошёл отбор' : 'Пока не можем сравнить темпы роста'
       : stats.compared ? 'Пока нет проектов с ростом' : 'Пока мало замеров'}</h3>
     <p>{!top ? 'Попробуйте другое название или имя автора.' : !stats.eligible ? 'В этой теме пока нет проектов, которые подходят для рейтинга.' : special && !data.compared ?
-      intervalText[period].need + ' В начале первого периода нужна хотя бы одна звезда, а к концу — больше.' : !special && !stats.compared ?
+      intervalText[period].need + ' За первый период проект должен вырасти с ненулевой базы.' : !special && !stats.compared ?
       'Для рейтинга нужны два сопоставимых замера за выбранный срок.' : 'За этот период ни один проект не прошёл отбор.'}</p>
-    {top && <button className="ir-green" type="button" onClick={seeAll}>Открыть проекты →</button>}
+    {special && period==='d1' && !!stats.eligible
+      ? <button className="ir-green" type="button" onClick={compareWeek}>Сравнить две недели →</button>
+      : top && <button className="ir-green" type="button" onClick={seeAll}>Открыть проекты →</button>}
   </div>
   return <div className={'ir-layout' + (selected ? ' ir-show' : '')}>
     <div className="ir-sheet"><div className="ir-scroll">
@@ -480,13 +482,13 @@ function Catalog({meta,topics}:CatalogData) {
     </div>}
     {tab==='top' && <div className="ir-tools">
       <div className="ir-modes">
-        <Popover label="Выбрать рейтинг" title={modes[mode]} icon={<RatingMark mode={mode}/>}>
-          {close=>(Object.keys(modes) as Mode[]).map(k=>
+        <div className="ir-ratings" role="group" aria-label="Рейтинг">
+          {(Object.keys(modes) as Mode[]).map(k=>
             <button key={k} type="button" data-mode={k} aria-pressed={mode===k}
-              onClick={()=>{setMode(k); setSort(''); close()}}>
-              <RatingMark mode={k}/>{modes[k]}{k===mode && <Check size={16}/>}
+              onClick={()=>{if (k!==mode) {setMode(k); setSort('')}}}>
+              <RatingMark mode={k}/>{modes[k]}
             </button>)}
-        </Popover>
+        </div>
         <Popover label="Как считается рейтинг" title={modes[mode]}>
           <RankingHelp mode={mode} period={period}/>
         </Popover>
@@ -519,7 +521,7 @@ function Catalog({meta,topics}:CatalogData) {
       <Results mode={mode} key={path+(sort==='-rank'?'#reverse':'')} path={path} tab={tab} sort={sort} page={page} move={n=>{if(n!==page) {
         move(n); document.querySelector('.ir-tabs')?.scrollIntoView({block:'nearest'})
       }}} meta={meta} stats={stats} period={tab==='top'?period:cardPeriod}
-        toggleSort={toggleSort} seeAll={()=>go('projects',topic)}/>}
+        toggleSort={toggleSort} seeAll={()=>go('projects',topic)} compareWeek={()=>{setPeriod('d7'); setSort('')}}/>}
   </div>
 }
 

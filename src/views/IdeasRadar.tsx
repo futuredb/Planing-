@@ -22,7 +22,7 @@ const modes = {
 type Mode = keyof typeof modes
 type Reply = Link & { text: string; textRu?: string }
 type Meta = {
-  archive?: Reply[]
+  archive?: (Reply | { kind: 'joke'; textRu: string })[]
   interestCandidates?: boolean
   limits?: { n:number; medium?:number; popular?:number; large?:number }
   as_of: string; title: string; total: number; default: Period
@@ -446,7 +446,7 @@ function Results({ meta, mode, stats, path, period, tab, page, sort, toggleSort,
     toggleSort: (key: string) => void; move: (page: number) => void; seeAll: () => void }) {
   const [data, setData] = useState<Page>()
   const [failed, setFailed] = useState(false)
-  const [index, select] = useState(() => tab !== 'top' || window.matchMedia('(max-width: 1150px)').matches ? -1 : 0)
+  const [index, select] = useState(() => tab !== 'top' || mode === 'spikes' || window.matchMedia('(max-width: 1150px)').matches ? -1 : 0)
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 1150px)')
     const collapse = () => { if (mobile.matches) select(-1) }

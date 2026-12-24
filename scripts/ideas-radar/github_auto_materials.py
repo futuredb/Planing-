@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import time
+import github_reviews
 from urllib.parse import urlsplit
 
 BOARDS = ('d1', 'd7', 'd30', 'spikes', 'early')
@@ -102,7 +103,8 @@ def extract(project, node):
                  and not re.search(r'(?i)secret|token|credential|password|privat[e]|\.pem$', entry['name'])}
         if files:
             directories[path] = dict(list(files.items())[:180])
-    result = dict(state='read', repo=project['repo'], revision=rev, directories=directories)
+    result = dict(state='read', repo=project['repo'], revision=rev, directories=directories,
+                  linked=github_reviews.documented(project['repo'],node,rev))
     for i, name in enumerate(DOCS):
         doc = node.get(f'd{i}') or {}
         if not doc.get('text') or not SHA.fullmatch(doc.get('oid', '')):
@@ -311,8 +313,10 @@ def process(projects, fetch, persist, *, enrich=None, pause=time.sleep, prior=No
                         old=prior.get(key,{})
                         saved=old.get('materials',[]) if old.get('repo')==p['repo'] else []
                         items=combine(extra.pop('materials',[]),materials(p,evidence),saved)
-                        item.update(revision=evidence['revision'],materials=items,**extra)
-                        item['state']='ready' if items else 'no_material'
+                        older=old.get('linked',[]) if old.get('repo')==p['repo'] else []
+                        linked=github_reviews.retained(evidence['linked'],older)
+                        item.update(revision=evidence['revision'],materials=items,linked=linked,**extra)
+                        item['state']='ready' if items or linked else 'no_material'
                 except (KeyError,ValueError,TypeError,AttributeError,IndexError):
                     item=dict(repo=p['repo'],state='invalid')
                 report['records'][key]=item
@@ -324,7 +328,9 @@ def process(projects, fetch, persist, *, enrich=None, pause=time.sleep, prior=No
         report['state']='running'
         persist(report)
     values=list(report['records'].values())
-    report['count']=sum(bool(v.get('materials')) for v in values)
+    report['linked_projects']=sum(bool(v.get('linked')) for v in values)
+    report['linked_urls']=sum(len(v.get('linked',[])) for v in values)
+    report['count']=sum(bool(v.get('materials') or v.get('linked')) for v in values)
     report['state']='partial' if (report['stop'] or len(values)!=len(projects) or
         any(v['state'] not in ('ready','no_material') for v in values)) else 'ok'
     persist(report)
@@ -346,9 +352,12 @@ def latest(db, profile, day):
     rows=db.execute("""
         SELECT DISTINCT ON (entry.key) entry.key,entry.value
         FROM radar_project_runs AS r
-        CROSS JOIN LATERAL jsonb_each(r.receipt->'auto_materials'->'records') AS entry
+        CROSS JOIN LATERAL jsonb_each(
+            coalesce(r.receipt->'documentation_import'->'records','{}'::jsonb)
+            || coalesce(r.receipt->'auto_materials'->'records','{}'::jsonb)
+        ) AS entry
         WHERE r.profile=%s AND r.channel='github' AND r.day<=%s
-          AND r.receipt ? 'auto_materials'
+          AND (r.receipt ? 'auto_materials' OR r.receipt ? 'documentation_import')
           AND entry.value->>'state' IN ('ready','identity_mismatch','no_material')
         ORDER BY entry.key,r.day DESC""",(profile,day))
     return dict(rows)
@@ -371,7 +380,7 @@ def attach(db, profile, day, rows):
 
 def summary(result):
     return {key:result[key] for key in ('state','requested','count','requests','points','remaining',
-                                      'uncertain','stop') if key in result}
+                                      'uncertain','stop','linked_projects','linked_urls') if key in result}
 
 
 def run_day(connect, profile, day, fetch, *, enrich=None, pause=time.sleep):

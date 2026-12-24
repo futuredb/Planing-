@@ -54,10 +54,18 @@
 .ir-metrics svg { color:#e0a020 }
 .ir-links { border-top:1px solid var(--line); padding:20px 0 8px }
 .ir-story { padding:12px 0; font-size:13px; font-weight:560 }
-.ir-story + .ir-story { border-top:1px solid var(--line) }
+.ir-resource { display:grid; grid-template-columns:minmax(0,1fr) 36px; align-items:center; column-gap:6px }
+.ir-resource + .ir-resource { border-top:1px solid var(--line) }
+.ir-resource-repo { margin-top:18px }
+.ir-catalog .ir-copy { display:grid; place-items:center; color:var(--muted); width:36px; height:36px; border-radius:8px }
+.ir-catalog .ir-copy:hover { background:var(--surface-strong); color:var(--ir-green) }
+.ir-resource label,.ir-resource > small { grid-column:1 / -1; color:var(--muted-strong); font-size:12px; margin:0 0 8px }
+.ir-resource > small { color:var(--ir-green); text-align:right }
+.ir-resource input { width:100%; box-sizing:border-box; padding:8px; margin-top:6px; border-radius:6px; border:1px solid var(--line); color:var(--ink); background:var(--surface) }
+.ir-resource a:focus-visible,.ir-resource button:focus-visible { outline:2px solid var(--ir-green); outline-offset:1px }
 .ir-story svg.ir-material-icon { margin-left:0; color:var(--ir-green) }
 .ir-story img { object-fit:contain; border-radius:5px }
-.ir-repo { display:block; margin-top:18px; border:1px solid var(--line); padding:10px; border-radius:10px; text-align:center }
+.ir-repo { display:block; border:1px solid var(--line); padding:10px; border-radius:10px; text-align:center }
 .ir-topics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:12px }
 .ir-catalog .ir-topics button { text-align:left; padding:21px; font-weight:560 }
 .ir-scope { display:flex; gap:8px 14px; flex-wrap:wrap; align-items:center; margin-bottom:14px }

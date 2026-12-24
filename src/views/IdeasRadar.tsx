@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp,
-  Dices, GitFork, Star, Search, X, type LucideIcon, ChartNoAxesCombined,
+  Dices, GitFork, Star, Search, X, Copy, Check, type LucideIcon, ChartNoAxesCombined,
   PanelsTopLeft, LayoutTemplate, MousePointer2, CodeXml, Globe, ScanLine, Blocks, SwatchBook, Bot, WandSparkles,
   ListChecks, Accessibility, MessagesSquare, TextCursorInput, PenTool, Palette, LayoutDashboard, Presentation, Image, Clapperboard, Camera, Workflow, Film, ScanEye, Plug, Layers, Send, GalleryHorizontalEnd, Type, Megaphone, Paintbrush, BookOpen,
 } from 'lucide-react'
@@ -300,11 +300,50 @@ function InterestNote({item}:{item:Item}){
   </p>
 }
 
+function ProjectLink({ href, label, children, repo = false }: {
+  href: string; label: string; children: ReactNode; repo?: boolean
+}) {
+  const [state, setState] = useState<'ready' | 'copied' | 'manual'>('ready')
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (state === 'manual') input.current?.select()
+    if (state !== 'copied') return
+    const timer = window.setTimeout(() => setState('ready'), 2000)
+    return () => window.clearTimeout(timer)
+  }, [state])
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(href)
+      setState('copied')
+    } catch {
+      // Browser policies can block clipboard access even on localhost.
+      setState('manual')
+      input.current?.select()
+    }
+  }
+  return <div className={'ir-resource' + (repo ? ' ir-resource-repo' : '')}>
+    <a className={repo ? 'ir-repo' : 'ir-story'} href={href} {...external}>{children}</a>
+    <button type="button" className="ir-copy" aria-label={'Скопировать ссылку · ' + label}
+      title={state === 'copied' ? 'Ссылка скопирована' : 'Скопировать ссылку'} onClick={copyLink}>
+      {state === 'copied' ? <Check size={16} className="ir-green" /> : <Copy size={15} />}
+    </button>
+    {state === 'copied' && <small role="status">Ссылка скопирована</small>}
+    {state === 'manual' && <label>Скопируйте адрес и откройте его в своём браузере
+      <input ref={input} readOnly value={href} onFocus={e => e.target.select()} onClick={e => e.currentTarget.select()} />
+    </label>}
+  </div>
+}
+
 function Project({ item, meta, period, mode, close }: { item: Item; meta: Meta; period: Period; mode:Mode; close: () => void }) {
-  const direct = item.publications.filter(post => post.kind === 'project' && safeLink(post.url))
+  const repo = safeLink(item.url)
   const isYouTube = (link: string) => /^https:\/\/(?:(?:www\.)?youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)[\w-]{11}(?:[?&].*)?$/.test(link)
-  const watch = direct.find(post => isYouTube(post.url))?.url ?? item.watchVideo
-  const materials = direct.filter(post => !isYouTube(post.url))
+  const direct = new Map<string, Item['publications'][number]>()
+  for (const post of item.publications) {
+    const url = safeLink(post.url)
+    if (post.kind === 'project' && url && url !== repo && !direct.has(url)) direct.set(url, { ...post, url })
+  }
+  const watch = [...direct.keys()].find(isYouTube) ?? safeLink(item.watchVideo ?? undefined)
+  const materials = [...direct.values()].filter(post => !isYouTube(post.url))
   if (watch && isYouTube(watch)) {
     materials.unshift({url:watch,title:'Смотреть на YouTube',source:'YouTube',format:'Видео',kind:'project'})
   }
@@ -323,15 +362,15 @@ function Project({ item, meta, period, mode, close }: { item: Item; meta: Meta; 
       {materials.slice(0,3).map(post => {
         const logo = meta.logos[post.source.split(' · ')[0]] ?? (post.source === 'YouTube' ? meta.logos['YouTube Shorts'] : undefined)
         const Icon = post.format === 'Видео' ? Film : post.format === 'Пример' ? PanelsTopLeft : BookOpen
-        return <a key={post.url} className="ir-story" href={safeLink(post.url)} {...external}>
+        return <ProjectLink key={post.url} href={post.url} label={post.title}>
           {/^data:image\/(png|x-icon|webp);base64,/.test(logo)
             ? <img alt="" src={logo} width={22} height={22} />
             : <Icon aria-hidden="true" size={18} className="ir-material-icon" />}
           <span>{post.title}{post.source !== 'YouTube' && <small>{post.format} · {post.source}</small>}</span>
-          <ArrowUpRight size={14} /></a>
+          <ArrowUpRight size={14} /></ProjectLink>
       })}
     </section>}
-    {item.url && <a className="ir-repo" href={safeLink(item.url)} {...external}>Открыть на GitHub ↗</a>}
+    {repo && <ProjectLink repo key={repo} href={repo} label="GitHub">Открыть на GitHub ↗</ProjectLink>}
   </aside>
 }
 

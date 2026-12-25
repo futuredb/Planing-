@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { watchStickerCatalog } from './reaction-catalog'
 import { HeaderTools, TaskSprintActions } from './HeaderTools'
@@ -15,20 +15,17 @@ import { Notification } from './ui/Notifications'
 import { useDisclosure } from './ui/useDisclosure'
 import { StickerButton } from './ui/IconSticker'
 import { installTextCaret } from './ui/text-caret'
-import { canReadRadar, subscribeRadar } from './portal-session'
 import { Archive } from './views/Archive'
 import { Backlog } from './views/Backlog'
 import { TaskPage } from './views/TaskPage'
 import { TaskBreadcrumbs } from './TaskBreadcrumbs'
-import { primaryViews, archiveView, radarView, viewHeading, goToRoute, routeHref, useBoardRoute, type BoardView, type TaskSection, type ViewId } from './board-route'
+import { primaryViews, archiveView, viewHeading, goToRoute, routeHref, useBoardRoute, type BoardView, type TaskSection, type ViewId } from './board-route'
 import { Sprint } from './views/Sprint'
 import { Team } from './views/Team'
 
 const compactSidebarQuery = '(max-width: 1199px)'
 const mobileQuery = '(max-width: 767px)'
 const sidebarStorageKey = 'funban-sidebar'
-
-const IdeasRadar = lazy(() => import('./views/IdeasRadar').then(module => ({ default: module.IdeasRadar })))
 
 function useMediaQuery(query: string) {
   const media = useMemo(() => window.matchMedia(query), [query])
@@ -118,7 +115,6 @@ export default function App() {
   const { protocol, origin } = window.location
   const mcpUrl = protocol === 'https:' || protocol === 'http:' ? `${origin}/mcp` : null
   const taskSearchInline = mobile && onTaskPage && Boolean(openItem)
-  const radarEnabled = useSyncExternalStore(subscribeRadar, canReadRadar)
   const archiveSearchInDock = mobile && view === 'archive' && !openId
   const hasMobileDockAction = boardVisible || archiveSearchInDock
   const inlineSearch = search === null && taskSearchInline ? (
@@ -224,7 +220,7 @@ export default function App() {
         type="button"
         className={`nav-item${view === item.id ? ' active' : ''}`}
         onClick={() => {
-          if (inDock && (item.id === 'archive' || item.id === 'radar')) mobileMoreTrigger.current?.focus({ preventScroll: true })
+          if (inDock && item.id === 'archive') mobileMoreTrigger.current?.focus({ preventScroll: true })
           navigate(item.id)
         }}
         aria-label={item.label}
@@ -280,7 +276,6 @@ export default function App() {
         <nav id="sidebar-navigation" className="nav-list">
           {primaryViews.map((item) => navButton(item))}
           {navButton(archiveView)}
-          {radarEnabled && navButton(radarView)}
           <div className="nav-footer">
             {mcpUrl && settingsButton('mcp')}
             {settingsButton('board')}
@@ -342,7 +337,6 @@ export default function App() {
                 searchToolbar={useBacklogFilter ? backlogSearchToolbar : null} onOpen={openTask} /> : null}
               {view === 'team' ? <Team addDock={mobile ? mobileDockSlot : undefined} /> : null}
               {view === 'archive' ? <Archive onOpen={openTask} /> : null}
-              {view === 'radar' && (radarEnabled ? <Suspense fallback={<p>Загружаем радар…</p>}><IdeasRadar /></Suspense> : <p>Раздел недоступен.</p>)}
             </div>
           )}
         </main>
@@ -352,14 +346,13 @@ export default function App() {
         <nav className="mobile-nav" aria-label="Мобильная навигация">
           {primaryViews.map(item => navButton(item, true))}
           <div className="mobile-more-control" ref={mobileMore}>
-            <button type="button" className={`nav-item${view === 'archive' || view === 'radar' ? ' active' : ''}`} ref={mobileMoreTrigger}
+            <button type="button" className={`nav-item${view === 'archive' ? ' active' : ''}`} ref={mobileMoreTrigger}
               aria-expanded={mobileMoreOpen} aria-controls={mobileMoreOpen ? 'mobile-more' : undefined}
               onClick={() => setMobileMoreOpen(open => !open)}>
               <Icon name="more" size={20} /><span>Ещё</span>
             </button>
             {mobileMoreOpen && <div className="mobile-more" id="mobile-more" role="group" aria-label="Дополнительная навигация">
               {navButton(archiveView, true)}
-              {radarEnabled && navButton(radarView, true)}
               {mcpUrl && settingsButton('mcp', true)}
               {settingsButton('board', true)}
             </div>}

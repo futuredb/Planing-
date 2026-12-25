@@ -2,7 +2,7 @@ import {
   Archive, ArrowDown, ArrowRight, ArrowUp, Bot, BriefcaseBusiness, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight,
   CircleAlert, CircleCheck, Info, ClipboardList, CloudCheck, CloudOff, Contrast, Copy, Dice4, Ellipsis, Funnel, GitFork, Hammer, Image, Inbox, List, LoaderCircle, PanelLeftClose,
   PanelLeftOpen, Paperclip, TextAlignStart, PencilLine, Plug, Plus, RefreshCw, Search, LayoutGrid, LockKeyhole,
-  Monitor, Moon, Radar, Settings, Smile, SquareKanban, Sun, Trash2, Users, X,
+  Monitor, Moon, Settings, Smile, SquareKanban, Sun, Trash2, Users, X,
 } from 'lucide-react'
 import { ROLE_ICONS, type RoleIconName } from '../roles'
 import { RoleGlyph } from './RoleGlyph'
@@ -18,7 +18,6 @@ const icons = {
   inbox: Inbox,
   team: Users,
   archive: Archive,
-  radar: Radar,
   lock: LockKeyhole,
   left: ChevronLeft,
   right: ChevronRight,

@@ -17,7 +17,6 @@ import { createStateRepository, snapshotBeforeUpgrade } from './state-repository
 import { createTelegramReactions } from './telegram-reactions.mjs'
 import { moveTask } from './state-operations.mjs'
 import { decodeImageDataUrl, findAttachment, MAX_STATE_REQUEST_BYTES, stateForClient } from './state-transport.mjs'
-import { configureRadar } from './funban-radar.mjs'
 import { portalActor, portalRequired, portalLoginUrl, withActor } from './portal-auth.mjs'
 import { createTrendwatchService } from './trendwatch-service.mjs'
 import tokenPolicy from './mcp-token-policy.json' with { type: 'json' }
@@ -26,7 +25,6 @@ import defaultTeamMembers from './team-members.json' with { type: 'json' }
 const { maxLifetimeDays, maxNameLength } = tokenPolicy
 const root = path.dirname(fileURLToPath(import.meta.url))
 const dist = path.join(root, 'dist')
-const radar = configureRadar()
 const dataPath = process.env.FUNBAN_DATA || process.env.WEEKBOARD_DATA
 const stateFile = dataPath ? path.resolve(dataPath) : path.join(root, 'data', 'state.json')
 const snapshotRequired = process.env.FUNBAN_SNAPSHOT_BEFORE_MCP_03 === '1'
@@ -221,12 +219,9 @@ async function handleRequest(req, res) {
   }
 
   const requestPath = new URL(url, 'http://127.0.0.1').pathname
-  if (requestPath === '/api/state' && radar.available(actor)) {
-    res.setHeader('X-Funban-Radar', '1')
-  }
-  if (requestPath.startsWith('/api/radar/')) {
-    const [status, body] = await radar.handle({actor, method: req.method, url})
-    send(res, status, JSON.stringify(body), 'application/json; charset=utf-8')
+  // Stale clients must not receive the board HTML for the retired API.
+  if (requestPath === '/api/radar' || requestPath.startsWith('/api/radar/')) {
+    send(res, 404, '{}', 'application/json; charset=utf-8')
     return
   }
   const tokenPath = '/api/mcp/tokens'
